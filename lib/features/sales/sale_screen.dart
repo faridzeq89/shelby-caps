@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/money.dart';
 import '../../core/permissions.dart';
+import '../../core/search_text.dart';
 import '../../core/ui_kit.dart';
 import '../../data/local/database.dart';
 import '../../data/repositories/catalog_repository.dart';
@@ -100,7 +101,10 @@ class SaleScreenState extends State<SaleScreen> {
 
   // Vitrina
   List<Category> _categories = [];
-  List<Product> _products = [];
+  List<Product> _allProducts = [];
+  List<Product> _products = []; // lo que se ve: categoría + búsqueda
+  Map<int, String> _searchIndex = {};
+  String _query = ''; // lo tecleado en "Busca o escanea"
   int? _categoryFilter; // null = todas
 
   // Ancho a partir del cual mostramos los dos paneles (tablet horizontal).
@@ -150,13 +154,38 @@ class SaleScreenState extends State<SaleScreen> {
 
   Future<void> _loadCatalog() async {
     final cats = await _catalog.categories(activeOnly: true);
-    final prods = await _catalog.productsByCategory(_categoryFilter);
+    final prods = await _catalog.productsByCategory(null, limit: 5000);
+    final index = await _catalog.productSearchIndex();
     if (mounted) {
       setState(() {
         _categories = cats;
-        _products = prods;
+        _allProducts = prods;
+        _searchIndex = index;
+        _applyFilter();
       });
     }
+  }
+
+  /// Vitrina = productos de la categoría elegida que coinciden con lo tecleado
+  /// (nombre, marca, categoría, SKU, talla, color o código; sin acentos). Se
+  /// filtra en memoria: con cientos de productos es instantáneo.
+  void _applyFilter() {
+    _products = [
+      for (final p in _allProducts)
+        if ((_categoryFilter == null || p.categoryId == _categoryFilter) &&
+            matchesSearch(_query, _searchIndex[p.id] ?? normalizeSearch(p.name)))
+          p,
+    ];
+  }
+
+  void _setQuery(String value) => setState(() {
+        _query = value;
+        _applyFilter();
+      });
+
+  void _clearQuery() {
+    _scanCtrl.clear();
+    if (_query.isNotEmpty) _setQuery('');
   }
 
   /// Recarga la vitrina sin perder el carrito. La llama el shell al volver a la
@@ -168,11 +197,10 @@ class SaleScreenState extends State<SaleScreen> {
     unawaited(_consumeHandoff());
   }
 
-  Future<void> _selectCategory(int? id) async {
-    setState(() => _categoryFilter = id);
-    final prods = await _catalog.productsByCategory(id);
-    if (mounted) setState(() => _products = prods);
-  }
+  void _selectCategory(int? id) => setState(() {
+        _categoryFilter = id;
+        _applyFilter();
+      });
 
   Future<void> _refreshLowStock() async {
     final n = await _inventory.lowStockCount();
@@ -232,17 +260,34 @@ class SaleScreenState extends State<SaleScreen> {
     }
   }
 
+  /// Enter en "Busca o escanea" (o un código leído por la cámara / lector).
+  /// Si es un código de barras, agrega directo como siempre. Si no, es una
+  /// búsqueda: la vitrina ya quedó filtrada mientras se tecleaba; con un solo
+  /// resultado se abre ese producto, y con varios se deja la lista filtrada.
   Future<void> _onScan(String code) async {
-    _scanCtrl.clear();
     _scanFocus.requestFocus();
-    if (code.trim().isEmpty) return;
-    final variant = await _catalog.resolveByCode(code);
-    if (variant == null) {
-      _toast('Código "$code" sin resultado');
+    final text = code.trim();
+    if (text.isEmpty) return;
+    final variant = await _catalog.resolveByCode(text);
+    if (!mounted) return;
+    if (variant != null) {
+      _clearQuery();
+      final product = await _catalog.productOfVariant(variant);
+      if (product != null) _addVariant(product, variant);
       return;
     }
-    final product = await _catalog.productOfVariant(variant);
-    if (product != null) _addVariant(product, variant);
+    // Un código de la cámara no pasa por onChanged: filtrar con él.
+    if (_query != text) {
+      _scanCtrl.text = text;
+      _setQuery(text);
+    }
+    if (_products.length == 1) {
+      final only = _products.first;
+      _clearQuery();
+      await _onTapProduct(only);
+    } else if (_products.isEmpty) {
+      _toast('Sin resultados para "$text"');
+    }
   }
 
   Future<void> _scanWithCamera() async {
@@ -747,10 +792,22 @@ class SaleScreenState extends State<SaleScreen> {
                   controller: _scanCtrl,
                   focusNode: _scanFocus,
                   autofocus: autofocusScan,
-                  decoration: const InputDecoration(
-                    hintText: 'Escanea o busca (+ Enter)',
-                    prefixIcon: Icon(Icons.qr_code_scanner),
+                  decoration: InputDecoration(
+                    hintText: 'Busca o escanea',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Borrar búsqueda',
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _clearQuery();
+                              _scanFocus.requestFocus();
+                            },
+                          ),
                   ),
+                  textInputAction: TextInputAction.search,
+                  onChanged: _setQuery,
                   onSubmitted: _onScan,
                 ),
               ),
@@ -799,6 +856,15 @@ class SaleScreenState extends State<SaleScreen> {
   }
 
   Widget _productGrid() {
+    if (_products.isEmpty && _query.trim().isNotEmpty) {
+      return EmptyState(
+        icon: Icons.search_off,
+        title: 'Sin resultados para "${_query.trim()}"',
+        hint: _categoryFilter == null
+            ? 'Prueba con otra palabra: nombre, marca, color o código.'
+            : 'Prueba con otra palabra, o elige "Todo" en las categorías.',
+      );
+    }
     if (_products.isEmpty) {
       return const EmptyState(
         icon: Icons.checkroom,

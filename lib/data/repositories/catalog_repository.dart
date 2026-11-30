@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../core/permissions.dart';
+import '../../core/search_text.dart';
 import '../local/database.dart';
 
 /// Precio efectivo de una variante: su override o el precio base del producto.
@@ -179,6 +180,41 @@ class CatalogRepository {
       }
     }
     return result;
+  }
+
+  /// Texto de búsqueda de cada producto, ya normalizado (ver
+  /// `core/search_text.dart`): nombre, marca, descripción, categoría y, de sus
+  /// variantes, SKU, talla, color y códigos de barras. Lo usan la vitrina de
+  /// Vender y el Catálogo para filtrar en memoria mientras se teclea.
+  Future<Map<int, String>> productSearchIndex() async {
+    final parts = <int, List<String>>{};
+    void add(int id, String? s) {
+      if (s != null && s.isNotEmpty) (parts[id] ??= []).add(s);
+    }
+
+    final cats = {
+      for (final c in await _db.select(_db.categories).get()) c.id: c.name,
+    };
+    for (final p in await _db.select(_db.products).get()) {
+      add(p.id, p.name);
+      add(p.id, p.brand);
+      add(p.id, p.description);
+      add(p.id, cats[p.categoryId]);
+    }
+    final variantProduct = <int, int>{};
+    for (final v in await _db.select(_db.variants).get()) {
+      variantProduct[v.id] = v.productId;
+      add(v.productId, v.sku);
+      add(v.productId, v.size);
+      add(v.productId, v.color);
+    }
+    for (final b in await _db.select(_db.barcodes).get()) {
+      final pid = variantProduct[b.variantId];
+      if (pid != null) add(pid, b.code);
+    }
+    return {
+      for (final e in parts.entries) e.key: normalizeSearch(e.value.join(' ')),
+    };
   }
 
   /// Variantes activas de un producto con su existencia disponible (del ledger).

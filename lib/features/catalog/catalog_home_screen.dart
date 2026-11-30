@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_dropdown.dart';
 import '../../core/permissions.dart';
+import '../../core/search_text.dart';
 import '../../core/ui_kit.dart';
 import '../../data/local/database.dart';
 import '../../data/repositories/catalog_repository.dart';
@@ -29,8 +30,11 @@ class CatalogHomeScreen extends StatefulWidget {
 
 class _CatalogData {
   _CatalogData(this.products, this.categoryNames, this.variantCounts, this.stock,
-      this.chipCategories);
+      this.chipCategories, this.searchIndex);
   final List<Product> products;
+
+  /// Texto normalizado por producto para el buscador (nombre, marca, SKU...).
+  final Map<int, String> searchIndex;
 
   /// TODAS las categorías, para poder etiquetar cualquier producto (incluso uno
   /// que quedó en una categoría archivada).
@@ -68,7 +72,8 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
       counts[p.id] = (await _repo.variantsOf(p.id)).length;
     }
     final stock = await _repo.stockByProduct();
-    return _CatalogData(products, categories, counts, stock, chips);
+    final index = await _repo.productSearchIndex();
+    return _CatalogData(products, categories, counts, stock, chips, index);
   }
 
   void _reload() {
@@ -310,13 +315,12 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
                   textAlign: TextAlign.center),
             );
           }
-          final q = _query.trim().toLowerCase();
           final products = data.products.where((p) {
             if (_categoryFilter != null && p.categoryId != _categoryFilter) {
               return false;
             }
-            if (q.isNotEmpty && !p.name.toLowerCase().contains(q)) return false;
-            return true;
+            return matchesSearch(_query,
+                data.searchIndex[p.id] ?? normalizeSearch(p.name));
           }).toList();
           return Column(
             children: [
@@ -325,7 +329,7 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
                 child: TextField(
                   onChanged: (v) => setState(() => _query = v),
                   decoration: const InputDecoration(
-                    hintText: 'Buscar producto…',
+                    hintText: 'Buscar: nombre, marca, SKU o código',
                     prefixIcon: Icon(Icons.search),
                   ),
                 ),

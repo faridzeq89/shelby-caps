@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../../core/ui_kit.dart';
 import '../../data/local/database.dart';
 import '../../services/auth_controller.dart';
+import '../../services/cloud_backup_service.dart';
+import '../auth/sync_conflict_dialog.dart';
 import '../../services/motd_settings.dart';
 import '../../services/quick_menu.dart';
 import '../../services/sale_handoff.dart';
@@ -29,7 +31,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   int _index = 0;
 
@@ -47,6 +49,42 @@ class _HomeScreenState extends State<HomeScreen> {
     // La primera vez de cada día (en este aparato) se saluda con una frase
     // motivadora. Post-frame para no mostrar un diálogo a medio construir.
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowMotd());
+    WidgetsBinding.instance.addObserver(this);
+    // Conflicto encontrado al arrancar (cambios aquí y en otro equipo).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final backup = context.read<CloudBackupService>();
+      if (backup.pendingConflict) resolveSyncConflict(context, backup);
+    });
+  }
+
+  DateTime? _lastResumeSync;
+
+  /// Cuenta del negocio con varios equipos: al **volver** a la app se revisa si
+  /// otro equipo subió algo (y se baja); al **salir**, en web, se sube lo
+  /// pendiente (en la app instalada ya sube solo tras cada cambio). Subir en web
+  /// recarga la página, así que no se hace con un carrito a medio armar.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final backup = context.read<CloudBackupService>();
+    if (!backup.isSignedIn) return;
+    final busy = _saleKey.currentState?.hasCart ?? false;
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      backup.uploadOnLeave(busy: busy);
+    } else if (state == AppLifecycleState.resumed) {
+      final now = DateTime.now();
+      if (_lastResumeSync != null &&
+          now.difference(_lastResumeSync!) < const Duration(seconds: 20)) {
+        return;
+      }
+      _lastResumeSync = now;
+      if (busy) return; // no se reemplaza la base con una venta a medias
+      backup.syncWithCloud().then((r) {
+        if (r == CloudSync.conflict && mounted) {
+          resolveSyncConflict(context, backup);
+        }
+      });
+    }
   }
 
   Future<void> _maybeShowMotd() async {
@@ -81,6 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _handoff?.removeListener(_onHandoff);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 

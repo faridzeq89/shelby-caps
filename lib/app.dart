@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'core/theme.dart';
 import 'data/local/database.dart';
+import 'features/auth/account_login_screen.dart';
 import 'features/auth/change_pin_screen.dart';
 import 'features/auth/pin_login_screen.dart';
 import 'features/home/home_screen.dart';
@@ -96,6 +97,15 @@ class _RootGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
+    final backup = context.watch<CloudBackupService>();
+    // Con nube, la puerta es la cuenta del negocio (correo y contraseña). Sin
+    // internet al primer inicio se puede entrar con PIN para no dejar de vender.
+    if (!auth.isLoggedIn &&
+        backup.cloudAvailable &&
+        !backup.isSignedIn &&
+        !backup.pinFallback) {
+      return const AccountLoginScreen();
+    }
     if (!auth.isLoggedIn) return const PinLoginScreen();
     if (auth.mustChangePin) return const ChangePinScreen();
     return const HomeScreen();

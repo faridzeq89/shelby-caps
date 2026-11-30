@@ -1157,3 +1157,73 @@ durabilidad.
 Pendiente menor sin decidir: `web/index.html` todavía dice `pos_boutique` en `<title>` y en
 `apple-mobile-web-app-title`. Es lo que se ve en la pestaña antes de que cargue Flutter y el
 nombre que queda si el cliente agrega el POS a su pantalla de inicio.
+
+## Nota de servicio estilo "recibo" + precio por pieza + fecha de entrega (2026-11-29, en `main`)
+El cliente mandó de referencia el ticket de otro negocio de limpieza de tenis y pidió
+ese formato. Esquema **v21** (migración v20→v21 idempotente,
+`_addServiceDeliveryDateIfMissing`): `service_notes.delivery_date` (solo el día).
+
+- **Cada pieza lleva su servicio y su precio** (`ServiceItem.service` / `priceCents`,
+  por unidad, dentro de `items_json` como `service` / `price`). Antes había un solo
+  precio por nota y la cajera escribía "Servicio de limpieza" en notas adicionales.
+  El servicio sale prellenado con `kDefaultServiceName` ("Servicio de limpieza"): hoy
+  es el único que ofrece el negocio, pero es texto libre por si algún día cobra otro.
+- **El total es la suma** (`serviceItemsTotal`): precio × cantidad de cada pieza. Si
+  **alguna** pieza no tiene precio el total es nulo (= por definir; sumar solo las que
+  tienen haría parecer completo un total que no lo es). Si **ninguna** tiene precio se
+  respeta el `priceCents` que manda el llamador: así una nota vieja de un solo total
+  no pierde su precio al corregirla (`_legacyTotal` en el formulario).
+- Nota vieja de **una** pieza (qty 1) sin `items_json`: su precio único se le asigna a
+  esa pieza en `serviceNoteItems`.
+- **La nota impresa** (`ServiceNoteTicket`): logo, dirección y WhatsApp centrados →
+  **total en grande** → folio/fecha/atendió/cliente → *Fecha de entrega* → un renglón
+  por pieza (servicio + importe, `n × precio`, descripción en cursiva) → Total → notas
+  adicionales → leyenda. Separadores punteados. El título de texto bajo el logo se
+  quitó: el logo ya dice SHELBY CAPS.
+- **Fecha en español a mano** (`fechaEntregaLarga`: "Miércoles 02 de diciembre"): la
+  app no llama a `initializeDateFormatting`, y un `DateFormat('EEEE','es')` truena.
+- **Cobro**: si el monto cobrado es exactamente la suma por pieza, el ticket de venta
+  lleva un renglón por pieza; si cambió al cobrar, un solo renglón (repartir la
+  diferencia entre piezas sería inventar precios).
+- Formulario: por pieza, campo *Servicio* y *Precio por pieza*; total en vivo; selector
+  de fecha de entrega con botón de quitar. Detalle de la nota muestra lo mismo.
+- 9 pruebas nuevas en `test/nota_precio_por_pieza_test.dart`; `vista_nota_test` ahora
+  genera una muestra con dos piezas, precios y fecha. 310 pruebas verdes, analyze limpio.
+
+## Login con correo y contraseña + sincronización por versión (2026-11-30, en `main`)
+Pedido del dueño: entrar "como en CloudFix" (correo y contraseña) para poder usar
+otro equipo de vez en cuando. **No es para cobrar en dos equipos a la vez.**
+
+- **La puerta es la cuenta** (`features/auth/account_login_screen.dart`): con nube y
+  sin sesión, `_RootGate` muestra correo + contraseña (y "Primera vez: crear la cuenta
+  del negocio"). La sesión la guarda Supabase en el equipo. Con sesión, `main()` entra
+  directo como el dueño (`AuthController.loginAsOwner`, primer admin activo) y **no**
+  obliga a cambiar el PIN de fábrica (`viaAccount`). Los PIN siguen para autorizar.
+  "Sin internet: entrar con PIN" es la salida local-first.
+- **Sincronización por versión** (`CloudBackupService.syncWithCloud`): junto a
+  `u/<uid>/boutique.sqlite` vive `u/<uid>/meta.json` `{rev, device, at}`. Cada equipo
+  guarda **fuera de su base** (`deviceKvGet/Set`: `sync_state.json` en nativo,
+  `localStorage` en web) con qué `rev` se sincronizó y si tiene cambios sin subir
+  (`sync_dirty`, puesto por `tableUpdates()` de drift, ignorando `app_settings`). La
+  regla vive en `decideSync` (pura, probada en `test/cuenta_sync_test.dart`): nunca baja
+  encima de cambios sin subir ni de un equipo con datos que nunca se sincronizó — ahí
+  pregunta (`sync_conflict_dialog.dart`).
+- **Nada se pierde:** antes de que una copia pise a otra, la reemplazada va con fecha a
+  `u/<uid>/history/` (`nube-antes-de-subir-…`, `equipo-antes-de-bajar-…`).
+- **Cuentas de antes** (respaldo sin `meta.json`, p. ej. la del cliente del 13 sep
+  2026): `legacyRev`. Si el equipo tiene datos, gana el equipo (en web el respaldo solo
+  subía con el botón) y la copia vieja pasa al historial.
+- **Cuándo se sincroniza:** al arrancar (antes de `runApp`), al iniciar sesión y al
+  volver a la app (`HomeScreen.didChangeAppLifecycleState`). Subir: en nativo 8 s
+  después del último cambio; en **web** al salir de la app (subir cierra la base y
+  recarga), y **no** si hay carrito a medio armar.
+- **Nativo se reinicia en caliente** tras bajar: `main()` → `_bootstrap()`, que
+  `CloudBackupService.onRestart` vuelve a llamar con la base nueva.
+- "Empezar de cero" (web) olvida `sync_rev`/`sync_dirty`: con la cuenta iniciada, al
+  reabrir vuelve a bajar los datos de la cuenta (no sube una base vacía encima).
+- **SQL `0015_backups_private_accounts.sql`** (PENDIENTE de aplicar): las políticas de
+  0001 dejaban a `anon` (llave pública) leer y sobrescribir TODO el bucket `backups`,
+  incluida la base de la cuenta. 0015 limita `anon` a la raíz del bucket.
+- Verificado en navegador (build web local con COOP/COEP): pantalla de acceso, error de
+  credenciales contra Supabase real, modo crear cuenta y salida por PIN. **No** se probó
+  el ciclo subir/bajar con una cuenta real. 323 pruebas verdes, analyze limpio.

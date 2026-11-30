@@ -70,6 +70,11 @@ class _FactoryResetScreenState extends State<FactoryResetScreen> {
     setState(() => _busy = true);
     // Se cierra la base para soltar el archivo antes de borrarlo. En web
     // `wipeLocalDatabaseAndReload` recarga la página y no regresa aquí.
+    // Olvidar con qué versión de la cuenta estaba sincronizado: si no, el equipo
+    // vacío se creería "al día" y su primer cambio subiría una base vacía encima
+    // de la cuenta. Sin versión, al abrir de nuevo baja los datos de la cuenta.
+    await deviceKvSet('sync_rev', null);
+    await deviceKvSet('sync_dirty', null);
     await db.close();
     await wipeLocalDatabaseAndReload();
   }

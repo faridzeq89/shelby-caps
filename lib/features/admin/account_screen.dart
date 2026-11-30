@@ -1,11 +1,12 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide TableUpdate;
 
 import '../../core/ui_kit.dart';
-import '../../data/local/open_db.dart';
+import '../../services/auth_controller.dart';
 import '../../services/cloud_backup_service.dart';
+import '../auth/account_login_screen.dart' show friendlyAuthError;
+import '../auth/sync_conflict_dialog.dart';
 
 /// Cuenta del negocio: inicia sesión con correo y contraseña para **acceder a
 /// tus datos desde otro equipo**. No es para trabajar al mismo tiempo en dos
@@ -38,21 +39,6 @@ class _AccountScreenState extends State<AccountScreen> {
   void _toast(String m) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
-  String _friendlyAuthError(Object e) {
-    final s = e.toString().toLowerCase();
-    if (s.contains('invalid login')) return 'Correo o contraseña incorrectos.';
-    if (s.contains('already registered') || s.contains('already been registered')) {
-      return 'Ese correo ya tiene cuenta. Usa "Iniciar sesión".';
-    }
-    if (s.contains('password') && s.contains('6')) {
-      return 'La contraseña debe tener al menos 6 caracteres.';
-    }
-    if (s.contains('unable to validate email') || s.contains('invalid email')) {
-      return 'El correo no es válido.';
-    }
-    return 'No se pudo: $e';
-  }
-
   Future<void> _signIn({required bool crear}) async {
     final email = _email.text.trim();
     final pass = _password.text;
@@ -79,97 +65,29 @@ class _AccountScreenState extends State<AccountScreen> {
       }
       await _afterSignIn();
     } catch (e) {
-      if (mounted) _toast(_friendlyAuthError(e));
+      if (mounted) _toast(friendlyAuthError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// Tras iniciar sesión, decide qué hacer con los datos.
+  /// Tras iniciar sesión, pone el equipo al día con la cuenta.
   Future<void> _afterSignIn() async {
-    final outcome = await _backup.syncOnSignIn();
+    final outcome = await _backup.syncWithCloud();
     if (!mounted) return;
     switch (outcome) {
-      case SignInSync.restored:
-        await _restartDialog(
-            'Descargamos los datos de tu cuenta. Cierra y vuelve a abrir la app '
-            'para usarlos.');
-      case SignInSync.backedUp:
-        _toast('Cuenta lista. Ya puedes entrar con este correo en otro equipo.');
-        setState(() {});
-      case SignInSync.needsChoice:
-        await _resolveConflict();
-      case SignInSync.nothing:
-        _toast('Cuenta lista. Vende y se respaldará solo.');
-        setState(() {});
+      case CloudSync.conflict:
+        await resolveSyncConflict(context, _backup);
+      case CloudSync.offline:
+        _toast('Sin conexión: se pondrá al día cuando haya internet.');
+      case CloudSync.uploaded:
+        _toast('Listo: tus datos quedaron en tu cuenta.');
+      case CloudSync.downloaded:
+      case CloudSync.upToDate:
+      case CloudSync.notSignedIn:
+        break;
     }
-  }
-
-  /// Este equipo tiene datos y la cuenta también: el dueño elige cuál gana.
-  Future<void> _resolveConflict() async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Este equipo ya tiene datos'),
-        content: const Text(
-            'Tu cuenta ya tiene un respaldo y este equipo también tiene datos. '
-            '¿Cuál quieres conservar?\n\n'
-            '• Descargar los de la cuenta: reemplaza lo de ESTE equipo.\n'
-            '• Subir los de este equipo: reemplaza el respaldo de la cuenta.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, 'download'),
-            child: const Text('Descargar los de la cuenta'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, 'upload'),
-            child: const Text('Subir los de este equipo'),
-          ),
-        ],
-      ),
-    );
-    if (choice == null || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      if (choice == 'download') {
-        await _backup.accountDownload();
-        if (mounted) {
-          await _restartDialog(
-              'Descargamos los datos de tu cuenta. Cierra y vuelve a abrir la '
-              'app para usarlos.');
-        }
-      } else {
-        await _backup.uploadThisDevice();
-        if (mounted) _toast('Subimos los datos de este equipo a tu cuenta.');
-      }
-    } catch (e) {
-      if (mounted) _toast('No se pudo: $e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _restartDialog(String msg) async {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        title: const Text('Datos descargados'),
-        content: Text(msg),
-        actions: [
-          if (kIsWeb)
-            FilledButton(
-              onPressed: () => reloadApp(),
-              child: const Text('Reiniciar ahora'),
-            )
-          else
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Entendido'),
-            ),
-        ],
-      ),
-    );
+    if (mounted) setState(() {});
   }
 
   Future<void> _uploadNow() async {
@@ -191,8 +109,8 @@ class _AccountScreenState extends State<AccountScreen> {
       builder: (_) => AlertDialog(
         title: const Text('Descargar mis datos'),
         content: const Text(
-            'Reemplaza los datos de este equipo con el último respaldo de tu '
-            'cuenta. ¿Continuar?'),
+            'Reemplaza los datos de este equipo con los de tu cuenta. Lo que '
+            'hay aquí no se borra: queda guardado en el historial. ¿Continuar?'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -206,16 +124,71 @@ class _AccountScreenState extends State<AccountScreen> {
     if (ok != true) return;
     setState(() => _busy = true);
     try {
+      // Guarda lo de este equipo en el historial y reinicia con lo bajado.
       await _backup.accountDownload();
-      if (mounted) {
-        await _restartDialog(
-            'Listo. Cierra y vuelve a abrir la app para usar tus datos.');
-      }
     } catch (e) {
       if (mounted) {
         final msg = e is StateError ? e.message : 'No se pudo: $e';
         _toast(msg);
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _changePassword() async {
+    final nueva = TextEditingController();
+    final repite = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cambiar contraseña'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nueva,
+              obscureText: true,
+              decoration:
+                  const InputDecoration(labelText: 'Contraseña nueva'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: repite,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Repítela'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Guardar')),
+        ],
+      ),
+    );
+    final pass = nueva.text;
+    final pass2 = repite.text;
+    nueva.dispose();
+    repite.dispose();
+    if (ok != true) return;
+    if (pass.length < 6) {
+      _toast('La contraseña debe tener al menos 6 caracteres');
+      return;
+    }
+    if (pass != pass2) {
+      _toast('Las contraseñas no coinciden');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _backup.changePassword(pass);
+      if (mounted) _toast('Contraseña cambiada. Úsala en tus otros equipos.');
+    } catch (e) {
+      if (mounted) _toast(friendlyAuthError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -240,8 +213,16 @@ class _AccountScreenState extends State<AccountScreen> {
       ),
     );
     if (ok != true) return;
-    await _auth.auth.signOut();
-    if (mounted) setState(() {});
+    setState(() => _busy = true);
+    try {
+      await _backup.signOutAccount(); // sube antes lo pendiente
+    } catch (e) {
+      if (mounted) _toast('No se pudo subir antes de salir: $e');
+    }
+    if (mounted) {
+      context.read<AuthController>().logout();
+      setState(() => _busy = false);
+    }
   }
 
   @override
@@ -345,7 +326,10 @@ class _AccountScreenState extends State<AccountScreen> {
                 ],
               ),
               const SizedBox(height: 6),
-              Text('Sesión iniciada en este equipo.',
+              Text(
+                  _backup.hasPendingChanges
+                      ? 'Sesión iniciada. Hay cambios de este equipo sin subir.'
+                      : 'Sesión iniciada. Este equipo está al día.',
                   style: theme.textTheme.bodySmall),
             ],
           ),
@@ -371,6 +355,15 @@ class _AccountScreenState extends State<AccountScreen> {
         const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : _changePassword,
+            icon: const Icon(Icons.key_outlined),
+            label: const Text('Cambiar contraseña'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
           child: TextButton.icon(
             onPressed: _busy ? null : _signOut,
             icon: Icon(Icons.logout, color: theme.colorScheme.error),
@@ -380,8 +373,10 @@ class _AccountScreenState extends State<AccountScreen> {
         ),
         const SizedBox(height: 14),
         Text(
-          'Tus ventas se respaldan solas a tu cuenta. En otro equipo, entra con '
-          'este correo y tus datos bajan automáticamente.',
+          'Tus cambios suben solos a tu cuenta (en la versión web, al salir de '
+          'la app). En otro equipo, entra con este correo y tus datos bajan '
+          'automáticamente. Nunca se borra nada: lo que se reemplaza queda en '
+          'el historial.',
           style: theme.textTheme.bodySmall,
         ),
       ];

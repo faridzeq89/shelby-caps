@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../services/cloud_backup_service.dart';
+
 import '../../core/ui_kit.dart';
 import '../../services/auth_controller.dart';
 import '../admin/access_screen.dart';
@@ -221,6 +223,7 @@ class AppDrawer extends StatelessWidget {
   }
 
   Future<void> _confirmLogout(BuildContext context, AuthController auth) async {
+    final backup = context.read<CloudBackupService>();
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -236,6 +239,10 @@ class AppDrawer extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true) auth.logout();
+    if (ok != true) return;
+    // Con la cuenta del negocio, salir es cerrar la cuenta en este equipo
+    // (antes sube lo pendiente; los datos se quedan aquí).
+    if (backup.isSignedIn) await backup.signOutAccount();
+    auth.logout();
   }
 }

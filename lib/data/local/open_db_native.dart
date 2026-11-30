@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -51,6 +52,11 @@ Future<void> replaceDatabaseFile(Uint8List bytes) async {
   final dir = await getApplicationDocumentsDirectory();
   final file = File(p.join(dir.path, 'boutique_pos.sqlite'));
   await file.writeAsBytes(bytes, flush: true);
+  // Archivos laterales de la base anterior: ya no corresponden a la nueva.
+  for (final side in ['-wal', '-shm', '-journal']) {
+    final f = File('${file.path}$side');
+    if (await f.exists()) await f.delete();
+  }
 }
 
 /// Importa una base reemplazando la local. En nativo es reescribir el archivo
@@ -74,3 +80,49 @@ Future<Uint8List> exportDatabaseBytes() async {
 
 /// En la app instalada no se recarga una página; no-op para igualar la firma.
 void reloadApp() {}
+
+// --- Estado propio de ESTE equipo (fuera de la base) ------------------------
+// La versión de la nube con la que se sincronizó este equipo y si tiene cambios
+// sin subir. Vive FUERA de la base (archivo `sync_state.json` junto a ella) a
+// propósito: bajar los datos de otro equipo reemplaza la base completa, y esta
+// marca no debe viajar con ella.
+
+Map<String, String> _kv = {};
+bool _kvLoaded = false;
+
+Future<File> _kvFile() async {
+  final dir = await getApplicationDocumentsDirectory();
+  return File(p.join(dir.path, 'sync_state.json'));
+}
+
+/// Carga el estado del equipo una vez al arrancar (lectura síncrona después).
+Future<void> deviceKvLoad() async {
+  if (_kvLoaded) return;
+  try {
+    final f = await _kvFile();
+    if (await f.exists()) {
+      final raw = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      _kv = raw.map((k, v) => MapEntry(k, '$v'));
+    }
+  } catch (_) {
+    _kv = {};
+  }
+  _kvLoaded = true;
+}
+
+String? deviceKvGet(String key) {
+  final v = _kv[key];
+  return (v == null || v.isEmpty) ? null : v;
+}
+
+Future<void> deviceKvSet(String key, String? value) async {
+  if (value == null) {
+    _kv.remove(key);
+  } else {
+    _kv[key] = value;
+  }
+  try {
+    final f = await _kvFile();
+    await f.writeAsString(jsonEncode(_kv), flush: true);
+  } catch (_) {}
+}

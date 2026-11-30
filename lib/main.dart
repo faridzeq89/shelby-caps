@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -28,22 +29,43 @@ const _fallbackSupabaseAnon =
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _bootstrap();
+}
+
+/// Supabase se inicializa una sola vez por proceso: al reiniciar con otra base
+/// (nativo, tras bajar los datos de la cuenta) ya está listo.
+bool? _cloudEnabled;
+
+/// Arma la app completa. Se vuelve a llamar —con la base nueva— cuando la app
+/// instalada baja los datos de otro equipo ([CloudBackupService.onRestart]); en
+/// web eso es una recarga de página y no pasa por aquí.
+Future<void> _bootstrap() async {
+  // El estado de sincronización de ESTE equipo vive fuera de la base.
+  await deviceKvLoad();
   final db = AppDatabase();
-  final cloudEnabled = await _initSupabase(db);
+  final cloudEnabled = _cloudEnabled ??= await _initSupabase(db);
   final auth = AuthController(db);
   await auth.ensureSeedAdmin();
   await SeedService(db).run();
   // En el navegador no hay archivo de base que subir, así que el respaldo por
-  // archivo queda apagado y la pantalla lo dice en vez de fallar a medias.
+  // archivo queda apagado; la cuenta del negocio sí funciona en las dos.
   final backup =
-      CloudBackupService(db, enabled: cloudEnabled && supportsFileBackup);
+      CloudBackupService(db, enabled: cloudEnabled && supportsFileBackup)
+        ..cloudAvailable = cloudEnabled;
+  CloudBackupService.onRestart = _bootstrap;
   // Install existente (ya con ventas) reclama solo para seguir respaldando tras
   // actualizar; una tablet nueva queda sin reclamar hasta que el usuario decida.
   await backup.autoClaimIfHasData();
-  // Acceso multi-dispositivo (web): si la cuenta ya inició sesión y este equipo
-  // está vacío, baja los datos SOLO y recarga. Si disparó, la página se está
-  // recargando: no seguimos armando la app con la base que quedó cerrada.
-  if (await backup.autoRestoreOnStartIfEmpty()) return;
+  // Una salida de la cuenta que en web quedó a medias por la recarga.
+  await backup.finishPendingSignOut();
+  // Con la cuenta iniciada, el equipo se pone al día ANTES de abrir: si otro
+  // equipo subió cambios, se bajan (y la app se reinicia/recarga con ellos).
+  var sync = CloudSync.notSignedIn;
+  if (backup.isSignedIn) {
+    sync = await backup.syncWithCloud();
+    if (sync == CloudSync.downloaded) return; // se está reiniciando
+    if (kIsWeb && sync == CloudSync.uploaded) return; // web recarga al subir
+  }
   backup.startPeriodic();
   final paleta = PaletteSettings(db);
   await paleta.load();
@@ -53,11 +75,19 @@ Future<void> main() async {
   await tax.load();
   final session = SessionSettings(db);
   await session.load();
-  // Entra sin PIN solo si el dueño lo dejó configurado y ese perfil sigue
-  // activo; si no, la app abre en la pantalla de PIN de siempre.
-  final directo = await session.profileToAutoLogin();
-  if (directo != null) auth.loginAs(directo);
+  if (backup.isSignedIn) {
+    // Con la cuenta, el dueño entra directo (como en CloudFix): la contraseña
+    // ya se pidió al iniciar sesión en este equipo.
+    await auth.loginAsOwner();
+  } else {
+    // Sin cuenta: acceso directo si el dueño lo dejó configurado; si no, PIN.
+    final directo = await session.profileToAutoLogin();
+    if (directo != null) auth.loginAs(directo);
+  }
+  backup.pendingConflict = sync == CloudSync.conflict;
+  backup.startWatching();
   runApp(BoutiquePosApp(
+      key: UniqueKey(),
       auth: auth,
       db: db,
       backup: backup,

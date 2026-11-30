@@ -339,3 +339,30 @@ void _diag(String msg) {
     _localStorage.setItem('shelby_diag', trimmed.join('\n'));
   } catch (_) {}
 }
+
+// --- Estado propio de ESTE equipo (fuera de la base) ------------------------
+// La versión de la nube con la que se sincronizó este equipo y si tiene cambios
+// sin subir. Vive FUERA de la base a propósito: bajar los datos de otro equipo
+// reemplaza la base completa, y esta marca no debe viajar con ella.
+
+String? deviceKvGet(String key) {
+  try {
+    final v = _localStorage.getItem('shelby_$key');
+    return (v == null || v.isEmpty) ? null : v;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> deviceKvSet(String key, String? value) async {
+  try {
+    if (value == null) {
+      _localStorage.setItem('shelby_$key', '');
+    } else {
+      _localStorage.setItem('shelby_$key', value);
+    }
+  } catch (_) {}
+}
+
+/// En web el estado ya está en `localStorage`; no hay nada que precargar.
+Future<void> deviceKvLoad() async {}

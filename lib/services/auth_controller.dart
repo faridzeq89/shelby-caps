@@ -13,7 +13,14 @@ class AuthController extends ChangeNotifier {
   Profile? _currentUser;
   Profile? get currentUser => _currentUser;
   bool get isLoggedIn => _currentUser != null;
-  bool get mustChangePin => _currentUser?.mustChangePin ?? false;
+  /// El cambio de PIN obligatorio solo aplica a quien entró con PIN: con la
+  /// cuenta del negocio la llave es la contraseña.
+  bool get mustChangePin =>
+      !_viaAccount && (_currentUser?.mustChangePin ?? false);
+
+  /// ¿Se entró con la cuenta del negocio (correo y contraseña)?
+  bool get viaAccount => _viaAccount;
+  bool _viaAccount = false;
   bool get isAdmin => _currentUser?.role == UserRole.admin;
 
   /// Crea el administrador inicial en el primer arranque: PIN **1234** que se
@@ -83,8 +90,28 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Entra como el dueño (primer administrador activo) tras iniciar sesión con
+  /// la cuenta del negocio. Es el mismo criterio de CloudFix: quien tiene la
+  /// contraseña de la cuenta es el dueño; los PIN siguen para autorizar.
+  Future<bool> loginAsOwner() async {
+    final perfiles = await _db.activeProfiles();
+    Profile? owner;
+    for (final p in perfiles) {
+      if (p.role == UserRole.admin) {
+        owner = p;
+        break;
+      }
+    }
+    if (owner == null) return false;
+    _currentUser = owner;
+    _viaAccount = true;
+    notifyListeners();
+    return true;
+  }
+
   void logout() {
     _currentUser = null;
+    _viaAccount = false;
     notifyListeners();
   }
 }

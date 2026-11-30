@@ -1190,6 +1190,21 @@ ese formato. Esquema **v21** (migración v20→v21 idempotente,
 - 9 pruebas nuevas en `test/nota_precio_por_pieza_test.dart`; `vista_nota_test` ahora
   genera una muestra con dos piezas, precios y fecha. 310 pruebas verdes, analyze limpio.
 
+## Buscador de Vender y Catálogo (2026-11-30, en `main`)
+El cliente reportó "el buscador de productos no funciona". En Vender, "Escanea o busca
+(+ Enter)" **solo resolvía códigos de barras exactos**: escribir un nombre daba "Código sin
+resultado". Sin cambio de esquema.
+- `core/search_text.dart`: `normalizeSearch` (minúsculas, sin acentos) y `matchesSearch`
+  (todas las palabras, en cualquier orden y campo). Úsalo en cualquier buscador nuevo.
+- `CatalogRepository.productSearchIndex()`: texto por producto con nombre, marca,
+  descripción, categoría, SKU, talla, color y códigos de barras.
+- **Vender**: el campo ("Busca o escanea") filtra la vitrina mientras se teclea, respetando
+  la categoría elegida. Enter: si es código → agrega directo como antes; si hay un solo
+  resultado → abre ese producto; si no hay → aviso. La vitrina ya no consulta la base por
+  categoría: carga todo una vez y filtra en memoria.
+- **Catálogo**: mismo filtro (antes solo nombre).
+- `test/buscador_test.dart` (4 pruebas). 327 verdes, analyze limpio.
+
 ## Login con correo y contraseña + sincronización por versión (2026-11-30, en `main`)
 Pedido del dueño: entrar "como en CloudFix" (correo y contraseña) para poder usar
 otro equipo de vez en cuando. **No es para cobrar en dos equipos a la vez.**

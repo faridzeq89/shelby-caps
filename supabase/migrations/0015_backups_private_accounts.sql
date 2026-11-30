@@ -13,7 +13,16 @@
 -- solo del usuario autenticado dueño de ella (políticas de 0013).
 --
 -- Idempotente: se puede correr más de una vez.
+--
+-- OJO (verificado al aplicarla el 30 nov 2026): en el proyecto `shelbys` las
+-- políticas de 0001 se crearon con el prefijo "shelby" en vez de "boutique".
+-- Las políticas de RLS se combinan con OR, así que mientras existan esas, las
+-- restringidas de abajo no sirven de nada. Se quitan aquí.
 -- ============================================================================
+
+drop policy if exists "shelby anon backups select" on storage.objects;
+drop policy if exists "shelby anon backups insert" on storage.objects;
+drop policy if exists "shelby anon backups update" on storage.objects;
 
 drop policy if exists "boutique anon backups select" on storage.objects;
 create policy "boutique anon backups select"

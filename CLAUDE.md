@@ -1236,9 +1236,14 @@ otro equipo de vez en cuando. **No es para cobrar en dos equipos a la vez.**
   `CloudBackupService.onRestart` vuelve a llamar con la base nueva.
 - "Empezar de cero" (web) olvida `sync_rev`/`sync_dirty`: con la cuenta iniciada, al
   reabrir vuelve a bajar los datos de la cuenta (no sube una base vacía encima).
-- **SQL `0015_backups_private_accounts.sql`** (PENDIENTE de aplicar): las políticas de
-  0001 dejaban a `anon` (llave pública) leer y sobrescribir TODO el bucket `backups`,
-  incluida la base de la cuenta. 0015 limita `anon` a la raíz del bucket.
+- **SQL `0015_backups_private_accounts.sql`** (**APLICADA** 30 nov 2026 en `shelbys` por la
+  Management API): las políticas de 0001 dejaban a `anon` (llave pública) leer y
+  sobrescribir TODO el bucket `backups`, incluida la base de la cuenta. 0015 limita `anon`
+  a la raíz del bucket. **Trampa encontrada al aplicarla:** en este proyecto las políticas
+  viejas se llamaban `shelby anon backups …` (no `boutique …`); las RLS se suman con OR,
+  así que hubo que borrarlas también. Verificado con la llave anon: listar/descargar
+  `u/<uid>/` → "not found", escribir → 403; la raíz sigue accesible. Ojo al probar: el CDN
+  de Storage puede servir una descarga cacheada justo después del cambio — usar `?nc=`.
 - Verificado en navegador (build web local con COOP/COEP): pantalla de acceso, error de
   credenciales contra Supabase real, modo crear cuenta y salida por PIN. **No** se probó
   el ciclo subir/bajar con una cuenta real. 323 pruebas verdes, analyze limpio.

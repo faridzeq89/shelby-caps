@@ -509,6 +509,10 @@ class ServiceNotes extends Table {
   /// reconstruye desde las columnas del encabezado (itemType/brand/size/color/qty).
   /// El encabezado guarda la 1ª pieza y `qty` = total, para el resumen de la lista.
   TextColumn get itemsJson => text().nullable()();
+
+  /// Fecha prometida de entrega de las piezas (solo el día). Nulo = sin fecha.
+  /// Va impresa en la nota, como en el ticket de referencia del cliente.
+  DateTimeColumn get deliveryDate => dateTime().nullable()();
   TextColumn get saleId => text().nullable().references(Sales, #id)();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }

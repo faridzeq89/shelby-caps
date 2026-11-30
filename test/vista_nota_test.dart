@@ -21,18 +21,23 @@ void main() {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final nota = await ServiceNoteRepository(db).create(
-      customerName: 'Juan Pérez',
-      customerPhone: '899 123 4567',
-      priceCents: 25000,
-      notes: 'Mancha en la punta del pie derecho y suela despegada atrás.',
+      customerName: 'Dulce Sequeda',
+      customerPhone: '899 157 2917',
+      deliveryDate: DateTime(2026, 12, 2),
+      notes: 'Mancha en la punta del pie derecho.',
       items: const [
         ServiceItem(
+            itemType: ServiceItemType.bolsa,
+            priceCents: 30000,
+            brand: 'Dooney & Bourke',
+            color: 'Rojo'),
+        ServiceItem(
             itemType: ServiceItemType.tenis,
+            priceCents: 17000,
             brand: 'Nike',
             size: '27',
             color: 'Blanco',
             qty: 2),
-        ServiceItem(itemType: ServiceItemType.gorra, color: 'Roja'),
       ],
     );
     final bytes = await ServiceNoteTicket.build(nota);

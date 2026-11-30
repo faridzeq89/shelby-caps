@@ -4,12 +4,21 @@ import 'package:drift/drift.dart';
 
 import '../local/database.dart';
 
-/// Una pieza recibida en una nota de servicio (tipo + marca/talla/color +
-/// cantidad). Una nota puede tener varias (2 tenis Nike + 1 gorra roja). Se
-/// guardan como JSON en `service_notes.items_json`.
+/// Nombre del servicio que se imprime cuando la pieza no trae otro. Hoy el
+/// negocio solo hace limpieza; el campo es libre por si algún día cobra otra
+/// cosa (pintura, reparación) sin tocar código.
+const kDefaultServiceName = 'Servicio de limpieza';
+
+/// Una pieza recibida en una nota de servicio: **qué servicio** se le hace, su
+/// **precio** (por unidad), tipo + marca/talla/color y cantidad. Una nota puede
+/// tener varias (2 tenis Nike + 1 gorra roja), cada una con su precio, para que
+/// el cliente sepa cuánto cuesta cada artículo. Se guardan como JSON en
+/// `service_notes.items_json`.
 class ServiceItem {
   const ServiceItem({
     required this.itemType,
+    this.service,
+    this.priceCents,
     this.brand,
     this.size,
     this.color,
@@ -17,10 +26,24 @@ class ServiceItem {
   });
 
   final ServiceItemType itemType;
+
+  /// Nombre del servicio ("Servicio de limpieza"). Nulo = [kDefaultServiceName].
+  final String? service;
+
+  /// Precio **por unidad**, en centavos. Nulo = por definir (no es cero).
+  final int? priceCents;
   final String? brand;
   final String? size;
   final String? color;
   final int qty;
+
+  /// Nombre a imprimir: el capturado o, si viene vacío, el de fábrica.
+  String get serviceName => _clean(service) ?? kDefaultServiceName;
+
+  int get _units => qty < 1 ? 1 : qty;
+
+  /// Importe del renglón (precio × cantidad). Nulo si la pieza no tiene precio.
+  int? get lineTotalCents => priceCents == null ? null : priceCents! * _units;
 
   static String? _clean(String? v) {
     final t = v?.trim();
@@ -29,6 +52,8 @@ class ServiceItem {
 
   Map<String, dynamic> toJson() => {
         'type': itemType.name,
+        if (_clean(service) != null) 'service': _clean(service),
+        if (priceCents != null) 'price': priceCents,
         if (_clean(brand) != null) 'brand': _clean(brand),
         if (_clean(size) != null) 'size': _clean(size),
         if (_clean(color) != null) 'color': _clean(color),
@@ -39,6 +64,8 @@ class ServiceItem {
         itemType: ServiceItemType.values.firstWhere(
             (t) => t.name == j['type'],
             orElse: () => ServiceItemType.tenis),
+        service: _clean(j['service'] as String?),
+        priceCents: (j['price'] as num?)?.toInt(),
         brand: _clean(j['brand'] as String?),
         size: _clean(j['size'] as String?),
         color: _clean(j['color'] as String?),
@@ -62,15 +89,29 @@ List<ServiceItem> serviceNoteItems(ServiceNote note) {
       // JSON corrupto: cae al artículo del encabezado en vez de romper.
     }
   }
+  // Nota vieja (una pieza, sin lista): el precio de la nota era el del servicio
+  // completo, así que se le asigna a esa única pieza.
   return [
     ServiceItem(
       itemType: note.itemType,
+      priceCents: note.qty > 1 ? null : note.priceCents,
       brand: note.brand,
       size: note.size,
       color: note.color,
       qty: note.qty,
     ),
   ];
+}
+
+/// Total de la nota a partir de las piezas. Si **todas** traen precio es la
+/// suma de sus renglones; si alguna falta, es nulo (= por definir: sumar solo
+/// las que tienen precio haría parecer que el total ya está completo). Si
+/// **ninguna** trae precio se respeta [fallback], el precio único de las notas
+/// capturadas antes de que existiera el precio por pieza.
+int? serviceItemsTotal(List<ServiceItem> items, {int? fallback}) {
+  if (items.every((i) => i.priceCents == null)) return fallback;
+  if (items.any((i) => i.priceCents == null)) return null;
+  return items.fold<int>(0, (s, i) => s + i.lineTotalCents!);
 }
 
 /// Notas de servicio (limpieza de tenis/gorra/bolsa): describen el trabajo
@@ -100,6 +141,7 @@ class ServiceNoteRepository {
     String? customerPhone,
     int? priceCents,
     String? notes,
+    DateTime? deliveryDate,
   }) {
     final first = items.first;
     final totalQty =
@@ -112,8 +154,13 @@ class ServiceNoteRepository {
       color: Value(_limpio(first.color)),
       itemType: Value(first.itemType),
       qty: Value(totalQty),
-      priceCents: Value(priceCents),
+      // Con precio por pieza, el total se calcula; [priceCents] solo cuenta
+      // cuando ninguna pieza trae precio (captura de un solo total).
+      priceCents: Value(serviceItemsTotal(items, fallback: priceCents)),
       notes: Value(_limpio(notes)),
+      deliveryDate: Value(deliveryDate == null
+          ? null
+          : DateTime(deliveryDate.year, deliveryDate.month, deliveryDate.day)),
       itemsJson: Value(jsonEncode(items.map((e) => e.toJson()).toList())),
     );
   }
@@ -123,6 +170,7 @@ class ServiceNoteRepository {
     String? customerPhone,
     int? priceCents,
     String? notes,
+    DateTime? deliveryDate,
     required List<ServiceItem> items,
   }) async {
     assert(items.isNotEmpty, 'Una nota necesita al menos una pieza');
@@ -132,7 +180,8 @@ class ServiceNoteRepository {
                   customerName: customerName,
                   customerPhone: customerPhone,
                   priceCents: priceCents,
-                  notes: notes)
+                  notes: notes,
+                  deliveryDate: deliveryDate)
               .copyWith(folio: Value(folio)),
         );
     return (_db.select(_db.serviceNotes)..where((t) => t.id.equals(id)))
@@ -149,6 +198,7 @@ class ServiceNoteRepository {
     String? customerPhone,
     int? priceCents,
     String? notes,
+    DateTime? deliveryDate,
     required List<ServiceItem> items,
   }) async {
     await (_db.update(_db.serviceNotes)..where((t) => t.id.equals(noteId)))
@@ -156,7 +206,8 @@ class ServiceNoteRepository {
             customerName: customerName,
             customerPhone: customerPhone,
             priceCents: priceCents,
-            notes: notes));
+            notes: notes,
+            deliveryDate: deliveryDate));
   }
 
   /// Texto vacío se guarda como nulo, no como "": así la nota impresa y el

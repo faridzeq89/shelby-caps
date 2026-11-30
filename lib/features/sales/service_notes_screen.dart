@@ -124,6 +124,13 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
       _reload();
       final cfg = await TicketConfig.load(_db);
       if (!mounted) return;
+      // Si lo cobrado es exactamente lo cotizado por pieza, el ticket lleva un
+      // renglón por pieza (el cliente ve cuánto costó cada artículo). Si el
+      // monto cambió al cobrar, un solo renglón con la descripción: repartir
+      // la diferencia entre piezas sería inventar precios.
+      final piezas = serviceNoteItems(note);
+      final porPieza = piezas.every((i) => i.priceCents != null) &&
+          serviceItemsTotal(piezas) == input.amountCents;
       await showDocumentActions(
         context,
         title: 'Venta ${result.folio}',
@@ -133,14 +140,25 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
             folio: result.folio,
             dateTime: DateTime.now(),
             cashierName: _actor.name,
-            lines: [
-              TicketLine(
-                description: input.description,
-                qty: 1,
-                unitPriceCents: input.amountCents,
-                lineTotalCents: input.amountCents,
-              ),
-            ],
+            lines: porPieza
+                ? [
+                    for (final it in piezas)
+                      TicketLine(
+                        description: '${it.serviceName} — '
+                            '${serviceItemDescription(it)}',
+                        qty: it.qty < 1 ? 1 : it.qty,
+                        unitPriceCents: it.priceCents!,
+                        lineTotalCents: it.lineTotalCents!,
+                      ),
+                  ]
+                : [
+                    TicketLine(
+                      description: input.description,
+                      qty: 1,
+                      unitPriceCents: input.amountCents,
+                      lineTotalCents: input.amountCents,
+                    ),
+                  ],
             subtotalCents: input.amountCents,
             discountCents: 0,
             taxCents: 0,
@@ -204,19 +222,40 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
               _detailRow('Cliente', note.customerName),
               if (note.customerPhone != null && note.customerPhone!.isNotEmpty)
                 _detailRow('WhatsApp', note.customerPhone!),
-              for (final it in serviceNoteItems(note)) ...[
-                _detailRow(
-                    'Artículo',
-                    '${it.qty > 1 ? '${it.qty} × ' : ''}'
-                        '${serviceItemTypeLabel(it.itemType)}'),
-                if (it.brand != null && it.brand!.isNotEmpty)
-                  _detailRow('Marca', it.brand!),
-                if (it.size != null && it.size!.isNotEmpty)
-                  _detailRow('Talla', it.size!),
-                if (it.color != null && it.color!.isNotEmpty)
-                  _detailRow('Color', it.color!),
-              ],
-              _detailRow('Costo',
+              if (note.deliveryDate != null)
+                _detailRow('Entrega', fechaEntregaLarga(note.deliveryDate!)),
+              const SizedBox(height: 6),
+              // Un renglón por pieza, como en la nota impresa: servicio y precio
+              // arriba, la descripción de la pieza abajo.
+              for (final it in serviceNoteItems(note))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                              child: Text(it.serviceName,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700))),
+                          Text(
+                              it.lineTotalCents == null
+                                  ? 'Por definir'
+                                  : money(it.lineTotalCents!),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                      Text(
+                          '${it.qty > 1 ? '${it.qty} × ' : ''}'
+                          '${serviceItemDescription(it)}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+              _detailRow('Total',
                   note.priceCents == null
                       ? 'Por definir'
                       : money(note.priceCents!)),
@@ -397,30 +436,48 @@ class _ServiceNoteForm extends StatefulWidget {
 class _ItemDraft {
   _ItemDraft({
     this.type = ServiceItemType.tenis,
+    String service = kDefaultServiceName,
+    String price = '',
     String brand = '',
     String size = '',
     String color = '',
     int qty = 1,
-  })  : brand = TextEditingController(text: brand),
+  })  : service = TextEditingController(text: service),
+        price = TextEditingController(text: price),
+        brand = TextEditingController(text: brand),
         size = TextEditingController(text: size),
         color = TextEditingController(text: color),
         qty = TextEditingController(text: '$qty');
 
   ServiceItemType type;
+
+  /// Qué servicio se le hace a la pieza. Sale escrito "Servicio de limpieza"
+  /// (lo único que hace hoy el negocio) y se imprime como título del renglón.
+  final TextEditingController service;
+
+  /// Precio por unidad. Vacío = por definir.
+  final TextEditingController price;
   final TextEditingController brand;
   final TextEditingController size;
   final TextEditingController color;
   final TextEditingController qty;
 
-  factory _ItemDraft.fromItem(ServiceItem it) => _ItemDraft(
-        type: it.itemType,
-        brand: it.brand ?? '',
-        size: it.size ?? '',
-        color: it.color ?? '',
-        qty: it.qty < 1 ? 1 : it.qty,
-      );
+  factory _ItemDraft.fromItem(ServiceItem it, {int? fallbackPriceCents}) {
+    final p = it.priceCents ?? fallbackPriceCents;
+    return _ItemDraft(
+      type: it.itemType,
+      service: it.serviceName,
+      price: p == null ? '' : (p / 100).toStringAsFixed(2),
+      brand: it.brand ?? '',
+      size: it.size ?? '',
+      color: it.color ?? '',
+      qty: it.qty < 1 ? 1 : it.qty,
+    );
+  }
 
   void dispose() {
+    service.dispose();
+    price.dispose();
     brand.dispose();
     size.dispose();
     color.dispose();
@@ -431,16 +488,22 @@ class _ItemDraft {
 class _ServiceNoteFormState extends State<_ServiceNoteForm> {
   late final _name = TextEditingController(text: _n?.customerName ?? '');
   late final _phone = TextEditingController(text: _n?.customerPhone ?? '');
-  late final _price = TextEditingController(
-      text: _n?.priceCents == null
-          ? ''
-          : (_n!.priceCents! / 100).toStringAsFixed(2));
   late final _notes = TextEditingController(text: _n?.notes ?? '');
   // Una pieza al crear; al corregir, las que trae la nota (una lista siempre,
   // vía serviceNoteItems, así una nota vieja de una pieza también entra bien).
   late final List<_ItemDraft> _items = _n == null
       ? [_ItemDraft()]
-      : serviceNoteItems(_n!).map(_ItemDraft.fromItem).toList();
+      : serviceNoteItems(_n!).map((it) => _ItemDraft.fromItem(it)).toList();
+
+  /// Total capturado a la antigua (un solo precio por nota, varias piezas). Se
+  /// conserva mientras no se le ponga precio a ninguna pieza, para que corregir
+  /// una nota vieja no le borre el precio que ya se le dio al cliente.
+  late final int? _legacyTotal = _n != null &&
+          serviceNoteItems(_n!).every((i) => i.priceCents == null)
+      ? _n!.priceCents
+      : null;
+
+  late DateTime? _delivery = _n?.deliveryDate;
   bool _saving = false;
   String? _error;
 
@@ -457,7 +520,6 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
   void dispose() {
     _name.dispose();
     _phone.dispose();
-    _price.dispose();
     _notes.dispose();
     for (final it in _items) {
       it.dispose();
@@ -479,14 +541,6 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
       setState(() => _error = 'Ponle el nombre del cliente');
       return;
     }
-    // Vacío = por definir, y así se imprime. Un costo mal escrito sí se reclama:
-    // es lo que el cliente va a pagar.
-    final precio = precioEnCentavos(_price.text);
-    if (precio == null && _price.text.trim().isNotEmpty) {
-      setState(() => _error = 'El costo no se entiende. Déjalo vacío si aún '
-          'no lo acuerdas.');
-      return;
-    }
     final items = <ServiceItem>[];
     for (var i = 0; i < _items.length; i++) {
       final d = _items[i];
@@ -496,8 +550,18 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
             'La cantidad de la pieza ${i + 1} va de 1 en adelante');
         return;
       }
+      // Vacío = por definir, y así se imprime. Un precio mal escrito sí se
+      // reclama: es lo que el cliente va a pagar.
+      final precio = precioEnCentavos(d.price.text);
+      if (precio == null && d.price.text.trim().isNotEmpty) {
+        setState(() => _error = 'El precio de la pieza ${i + 1} no se '
+            'entiende. Déjalo vacío si aún no lo acuerdas.');
+        return;
+      }
       items.add(ServiceItem(
         itemType: d.type,
+        service: d.service.text,
+        priceCents: precio,
         brand: d.brand.text,
         size: d.size.text,
         color: d.color.text,
@@ -518,8 +582,9 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
           _n!.id,
           customerName: name,
           customerPhone: _phone.text,
-          priceCents: precio,
+          priceCents: _legacyTotal,
           notes: _notes.text,
+          deliveryDate: _delivery,
           items: items,
         );
         final v = await widget.repo.byId(_n!.id);
@@ -528,8 +593,9 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
         final nota = await widget.repo.create(
           customerName: name,
           customerPhone: _phone.text,
-          priceCents: precio,
+          priceCents: _legacyTotal,
           notes: _notes.text,
+          deliveryDate: _delivery,
           items: items,
         );
         if (mounted) Navigator.of(context).pop(nota);
@@ -552,8 +618,73 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
                 color: AppColors.accent)),
       );
 
-  /// Un renglón de pieza: tipo (chips) + marca/talla/cantidad/color, con botón de
-  /// quitar cuando hay más de una.
+  /// Total en vivo: suma de precio × cantidad de cada pieza. Si alguna pieza no
+  /// tiene precio queda "por definir" (misma regla que la nota impresa).
+  Widget _totalRow() {
+    final items = [
+      for (final d in _items)
+        ServiceItem(
+          itemType: d.type,
+          priceCents: precioEnCentavos(d.price.text),
+          qty: int.tryParse(d.qty.text.trim()) ?? 1,
+        ),
+    ];
+    final total = serviceItemsTotal(items, fallback: _legacyTotal);
+    return SurfaceCard(
+      child: Row(
+        children: [
+          const Expanded(
+              child: Text('Total',
+                  style: TextStyle(fontWeight: FontWeight.w800))),
+          Text(total == null ? 'Por definir' : money(total),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        ],
+      ),
+    );
+  }
+
+  /// Fecha prometida de entrega: se elige con el calendario y se puede quitar.
+  Widget _deliveryField() {
+    final d = _delivery;
+    return SurfaceCard(
+      onTap: _pickDelivery,
+      child: Row(
+        children: [
+          const Icon(Icons.event_outlined),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text(d == null
+                  ? 'Sin fecha — toca para elegir'
+                  : fechaEntregaLarga(d))),
+          if (d != null)
+            IconButton(
+              tooltip: 'Quitar fecha',
+              onPressed: () => setState(() => _delivery = null),
+              icon: const Icon(Icons.close),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickDelivery() async {
+    final hoy = DateTime.now();
+    final inicio = DateTime(hoy.year, hoy.month, hoy.day);
+    final elegida = await showDatePicker(
+      context: context,
+      initialDate: _delivery ?? inicio.add(const Duration(days: 3)),
+      firstDate: _delivery != null && _delivery!.isBefore(inicio)
+          ? _delivery!
+          : inicio,
+      lastDate: inicio.add(const Duration(days: 365)),
+      helpText: 'Fecha de entrega',
+    );
+    if (elegida != null) setState(() => _delivery = elegida);
+  }
+
+  /// Un renglón de pieza: tipo (chips) + servicio/precio + marca/talla/
+  /// cantidad/color, con botón de quitar cuando hay más de una.
   Widget _itemCard(int i) {
     final d = _items[i];
     return Padding(
@@ -589,6 +720,28 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
             ),
             const SizedBox(height: 12),
             TextField(
+              controller: d.service,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Servicio',
+                helperText: 'Así sale en la nota, como título de la pieza',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: d.price,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              // Cambia el total en vivo mientras se escribe.
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Precio por pieza',
+                prefixText: '\$',
+                helperText: 'Vacío = por definir. Aquí no se cobra.',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
               controller: d.brand,
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Marca'),
@@ -608,6 +761,7 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
                   child: TextField(
                     controller: d.qty,
                     keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(labelText: 'Cantidad'),
                   ),
                 ),
@@ -669,17 +823,10 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
               icon: const Icon(Icons.add),
               label: const Text('Agregar pieza'),
             ),
-            _titulo('COSTO DEL SERVICIO'),
-            TextField(
-              controller: _price,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Costo',
-                prefixText: '\$',
-                helperText: 'Costo total del servicio. Déjalo vacío si lo vas a '
-                    'acordar después. Aquí no se cobra: el cobro es aparte.',
-              ),
-            ),
+            _titulo('TOTAL DEL SERVICIO'),
+            _totalRow(),
+            _titulo('FECHA DE ENTREGA'),
+            _deliveryField(),
             _titulo('NOTAS ADICIONALES'),
             TextField(
               controller: _notes,

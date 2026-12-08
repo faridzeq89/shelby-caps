@@ -29,6 +29,7 @@ import '../expenses/expenses_screen.dart';
 import '../sales/cash_session_screen.dart';
 import '../sales/gift_cards_screen.dart';
 import '../sales/layaways_screen.dart';
+import '../sales/pickup_requests_screen.dart';
 import '../sales/quotes_screen.dart';
 import '../sales/sales_history_screen.dart';
 import '../sales/service_notes_screen.dart';
@@ -108,6 +109,10 @@ class AppDrawer extends StatelessWidget {
               onTap: () => push(const GiftCardsScreen())),
           _item(context, Icons.design_services_outlined, 'Notas de servicio',
               onTap: () => push(const ServiceNotesScreen())),
+          // Limpieza a domicilio: lo que piden los clientes desde la página
+          // pública `recoleccion/` (vive en Supabase, no en la base local).
+          _item(context, Icons.local_shipping_outlined, 'Recolecciones',
+              onTap: () => push(const PickupRequestsScreen())),
 
           _group('Catálogo y stock'),
           _item(context, Icons.inventory_2_outlined, 'Inventario',

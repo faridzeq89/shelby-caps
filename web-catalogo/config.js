@@ -96,4 +96,19 @@ window.CATALOGO_CONFIG = {
       },
     ],
   },
+
+  // Formulario de recolección (recoleccion/): limpieza a domicilio. Los PRECIOS
+  // no van aquí: viven en Supabase (`pickup_services`) y el servidor recalcula
+  // el total — así el navegador nunca decide cuánto se cobra.
+  PICKUP: {
+    // Horarios que el cliente puede elegir para que pasen por sus piezas.
+    SLOTS: [
+      "12:00 - 3:00 p. m.",
+      "3:00 - 5:00 p. m.",
+      "5:00 - 7:00 p. m.",
+    ],
+    // Aviso que se muestra arriba del formulario y en la confirmación.
+    NOTICE:
+      "Tiempo de entrega: 24 a 48 hrs. Máximo 72 hrs si hay mucha carga de trabajo.",
+  },
 };

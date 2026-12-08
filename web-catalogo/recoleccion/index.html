@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>SHELBY CAPS | Limpieza a domicilio</title>
+<meta name="description" content="Agenda la recolección de tus tenis, gorras o bolsas: pasamos por ellos, los limpiamos y te los regresamos." />
+<link rel="stylesheet" href="../styles.css" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<!-- Misma barra de marca que el catálogo y la tarjeta. -->
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="../">
+      <span class="brand-logo" aria-hidden="true"></span>
+      <span class="brand-name" id="shopName">SHELBY CAPS</span>
+    </a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="hero">
+    <h1>Limpieza a domicilio</h1>
+    <p>Pasamos por tus tenis, gorras o bolsas, los limpiamos y te los regresamos.</p>
+    <p class="notice" id="notice" hidden></p>
+  </section>
+
+  <p class="state" id="state">Cargando…</p>
+
+  <!-- Formulario (oculto hasta que cargan los precios) -->
+  <form id="form" class="form pk-form" novalidate hidden>
+    <h2 class="pk-h">1. ¿Qué vamos a limpiar?</h2>
+    <div id="services"></div>
+    <p class="ferr" id="errItems" hidden>Agrega al menos un artículo</p>
+
+    <h2 class="pk-h">2. Tus datos</h2>
+    <label class="flabel" for="fName">Nombre <b>*</b></label>
+    <input id="fName" autocomplete="name" maxlength="120" />
+    <p class="ferr" id="errName" hidden>Escribe tu nombre</p>
+
+    <label class="flabel" for="fPhone">Número de WhatsApp <b>*</b></label>
+    <input id="fPhone" inputmode="tel" autocomplete="tel" placeholder="10 dígitos" maxlength="20" />
+    <p class="ferr" id="errPhone" hidden>El número no es válido (10 dígitos)</p>
+
+    <label class="flabel" for="fAddress">Dirección completa <b>*</b></label>
+    <textarea id="fAddress" rows="2" autocomplete="street-address" maxlength="500"
+      placeholder="Calle, número, colonia, ciudad y referencias"></textarea>
+    <p class="ferr" id="errAddress" hidden>Escribe la dirección completa</p>
+
+    <label class="flabel" for="fMaps">Ubicación en Google Maps</label>
+    <div class="pk-row">
+      <input id="fMaps" inputmode="url" maxlength="500" placeholder="Pega la liga o usa tu ubicación" />
+      <button type="button" class="pk-loc" id="btnLoc">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        <span>Mi ubicación</span>
+      </button>
+    </div>
+    <p class="pk-hint" id="locMsg" hidden></p>
+
+    <h2 class="pk-h">3. ¿Cuándo pasamos?</h2>
+    <label class="flabel" for="fDate">Fecha de recolección <b>*</b></label>
+    <input id="fDate" type="date" />
+    <p class="ferr" id="errDate" hidden>Elige una fecha (de hoy en adelante)</p>
+
+    <p class="flabel">Horario <b>*</b></p>
+    <div id="slots" class="pk-chips"></div>
+    <p class="ferr" id="errSlot" hidden>Elige un horario</p>
+
+    <h2 class="pk-h">4. Entrega y pago</h2>
+    <p class="flabel">Cuando esté listo…</p>
+    <label class="opt">
+      <span class="otext">Llévenmelo a domicilio<small id="deliveryFee"></small></span>
+      <input type="radio" name="delivery" value="1" checked />
+      <span class="dot-radio" aria-hidden="true"></span>
+    </label>
+    <label class="opt">
+      <span class="otext">Paso por él a la tienda<small>Sin costo</small></span>
+      <input type="radio" name="delivery" value="0" />
+      <span class="dot-radio" aria-hidden="true"></span>
+    </label>
+
+    <p class="flabel">Forma de pago</p>
+    <label class="opt">
+      <span class="otext">Efectivo</span>
+      <input type="radio" name="payment" value="efectivo" checked />
+      <span class="dot-radio" aria-hidden="true"></span>
+    </label>
+    <label class="opt">
+      <span class="otext">Transferencia</span>
+      <input type="radio" name="payment" value="transferencia" />
+      <span class="dot-radio" aria-hidden="true"></span>
+    </label>
+
+    <label class="flabel" for="fNotes">Notas adicionales</label>
+    <textarea id="fNotes" rows="2" maxlength="1000"
+      placeholder="Ej. manchas difíciles, color, marca…"></textarea>
+
+    <!-- Resumen -->
+    <div class="pk-summary" id="summary"></div>
+    <p class="ferr" id="errSend" hidden></p>
+  </form>
+
+  <!-- Confirmación / seguimiento -->
+  <section id="done" class="pk-done" hidden></section>
+</main>
+
+<!-- Barra inferior con el total y el botón de enviar. -->
+<div class="pk-bar" id="bar" hidden>
+  <div class="pk-bar-in">
+    <div class="pk-total">
+      <small id="barCount">0 artículos</small>
+      <strong id="barTotal">$0</strong>
+    </div>
+    <button type="submit" form="form" class="add" id="btnSend">Solicitar recolección</button>
+  </div>
+</div>
+
+<footer class="foot">
+  <p id="footName">SHELBY CAPS</p>
+  <p class="muted">Limpieza a domicilio</p>
+  <div class="footlinks">
+    <a class="footlink" href="../">Ver catálogo</a>
+    <a class="footlink" href="../tarjeta/">Tarjeta digital</a>
+  </div>
+</footer>
+
+<script src="../config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

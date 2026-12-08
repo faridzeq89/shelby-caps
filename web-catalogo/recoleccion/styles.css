@@ -1,0 +1,130 @@
+/* Formulario de recolección. Hereda de ../styles.css (tokens, barra, .form,
+ * .opt, .qstep, .chip, .add, .ghostbtn, .toast): aquí solo lo propio de esta
+ * página, para que el acento y la tipografía sigan siendo los de la tienda. */
+
+main { max-width: 640px; margin: 0 auto; padding: 4px 14px 40px; }
+body.has-bar main { padding-bottom: 110px; }
+
+.hero { padding: 18px 0 6px; }
+.hero h1 { margin: 0 0 6px; font-size: 22px; font-weight: 900; }
+.hero p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+.notice {
+  margin: 12px 0 0; font-size: 13.5px; font-weight: 800; color: var(--accent);
+  background: #fff; border: 1.5px solid var(--accent);
+  padding: 10px 12px; border-radius: var(--radius); line-height: 1.4;
+}
+.pk-last {
+  display: inline-block; margin-top: 12px; font-weight: 800; font-size: 14px;
+  color: var(--accent); text-decoration: none;
+}
+
+.pk-form { padding: 0; }
+.pk-h {
+  margin: 26px 0 6px; font-size: 16px; font-weight: 900;
+  padding-top: 18px; border-top: 1px solid var(--line);
+}
+.pk-form > .pk-h:first-child { border-top: 0; padding-top: 4px; margin-top: 14px; }
+.pk-cat {
+  margin: 14px 0 4px; font-size: 12.5px; font-weight: 800; letter-spacing: .6px;
+  text-transform: uppercase; color: var(--muted);
+}
+
+/* Tarjeta de servicio: nombre + precio + stepper; al elegirla se abren extras. */
+.pk-svc {
+  border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 12px 14px;
+  margin-top: 8px; background: #fff;
+}
+.pk-svc.on { border-color: var(--ink); border-width: 2px; padding: 11px 11px 11px 13px; }
+.pk-svc-top { display: flex; align-items: center; gap: 12px; }
+.pk-svc-info { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pk-svc-name { font-weight: 800; font-size: 14.5px; }
+.pk-svc-price { font-weight: 700; font-size: 14px; color: var(--accent); }
+.pk-quote { color: var(--muted); font-weight: 700; font-size: 13px; }
+.pk-svc .qstep.sm { margin-top: 0; flex: 0 0 auto; }
+
+.pk-extras { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.pk-extras-t { display: block; font-size: 12.5px; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+.pk-ext {
+  display: flex; align-items: center; gap: 10px; padding: 7px 0; cursor: pointer;
+  font-size: 14px;
+}
+.pk-ext input { width: 20px; height: 20px; accent-color: var(--accent); flex: 0 0 auto; }
+.pk-ext span { flex: 1 1 auto; }
+.pk-ext b { font-weight: 800; font-size: 13.5px; }
+
+.pk-row { display: flex; gap: 8px; }
+.pk-row input { flex: 1 1 auto; min-width: 0; }
+.pk-loc {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--ink); border-radius: var(--radius); background: #fff;
+  padding: 0 12px; font: inherit; font-weight: 800; font-size: 13px; color: var(--ink);
+  cursor: pointer;
+}
+.pk-loc svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.pk-hint { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.pk-center { text-align: center; }
+
+.pk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pk-chips .chip { cursor: pointer; padding: 10px 14px; }
+
+.opt .otext small { display: block; font-weight: 600; font-size: 12px; color: var(--muted); }
+
+/* Resumen */
+.pk-summary { margin-top: 22px; padding: 14px; border-radius: 12px; background: #f6f6f6; }
+.pk-summary .pk-cat { margin-top: 0; }
+.pk-sl {
+  display: flex; justify-content: space-between; gap: 12px; padding: 6px 0;
+  font-size: 14px;
+}
+.pk-sl small { display: block; color: var(--muted); font-size: 12px; }
+.pk-sl b { white-space: nowrap; }
+.pk-sum { border-top: 1px solid #ddd; margin-top: 6px; padding-top: 10px; font-size: 16px; font-weight: 900; }
+
+/* Barra inferior fija con total + enviar */
+.pk-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  background: #fff; border-top: 1px solid var(--line);
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 18px rgba(0,0,0,.06);
+}
+.pk-bar-in { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+.pk-total { display: flex; flex-direction: column; flex: 0 0 auto; }
+.pk-total small { color: var(--muted); font-size: 12px; font-weight: 700; }
+.pk-total strong { font-size: 18px; font-weight: 900; white-space: nowrap; }
+.pk-bar .add { flex: 1 1 auto; }
+
+/* Confirmación y seguimiento */
+.pk-done { padding: 24px 0 10px; display: flex; flex-direction: column; gap: 10px; }
+.pk-ok { text-align: center; }
+.pk-ok h1 { margin: 6px 0; font-size: 22px; font-weight: 900; }
+.pk-ok p { margin: 4px 0; color: var(--muted); font-size: 14px; }
+.pk-ok .pk-big { color: var(--ink); font-size: 28px; font-weight: 900; margin-top: 8px; }
+.pk-big small { display: block; font-size: 13px; font-weight: 700; color: var(--muted); }
+.pk-check {
+  width: 64px; height: 64px; border-radius: 50%; background: #1c8a4d; color: #fff;
+  display: grid; place-items: center; margin: 0 auto;
+}
+.pk-check svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.pk-wa { text-decoration: none; background: #25d366; color: #fff; width: 100%; }
+.pk-wa svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.pk-link { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 0; }
+
+.pk-track { list-style: none; margin: 10px 0 0; padding: 0; }
+.pk-track li {
+  position: relative; display: flex; align-items: center; gap: 12px;
+  padding: 10px 0 10px 2px; font-size: 14.5px; color: var(--muted); font-weight: 600;
+}
+.pk-track li::before {           /* línea que une los pasos */
+  content: ""; position: absolute; left: 10px; top: -10px; bottom: 50%;
+  width: 2px; background: var(--line);
+}
+.pk-track li:first-child::before { display: none; }
+.pk-dot {
+  position: relative; z-index: 1; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid #c9c9c9; background: #fff; flex: 0 0 auto;
+}
+.pk-track li.past { color: var(--ink); }
+.pk-track li.past .pk-dot { background: #1c8a4d; border-color: #1c8a4d; }
+.pk-track li.past::before, .pk-track li.now::before { background: #1c8a4d; }
+.pk-track li.now { color: var(--ink); font-weight: 900; }
+.pk-track li.now .pk-dot { border-color: #1c8a4d; border-width: 6px; }

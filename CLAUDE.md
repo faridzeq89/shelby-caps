@@ -1247,3 +1247,36 @@ otro equipo de vez en cuando. **No es para cobrar en dos equipos a la vez.**
 - Verificado en navegador (build web local con COOP/COEP): pantalla de acceso, error de
   credenciales contra Supabase real, modo crear cuenta y salida por PIN. **No** se probó
   el ciclo subir/bajar con una cuenta real. 323 pruebas verdes, analyze limpio.
+
+## Recolección a domicilio (2026-12-08, en `main`)
+Pedido del cliente por WhatsApp: el cliente final llena un formulario, al negocio le llega
+el aviso, pasa por las piezas, las limpia y las regresa. Sin cambio de esquema local (vive
+en Supabase: la solicitud la crea alguien desde su celular, no el mostrador).
+
+- **Página pública** `web-catalogo/recoleccion/` (`shelby-caps.pages.dev/recoleccion/`),
+  enlazada en el pie de la tienda y de la tarjeta. Elige piezas (tenis/gorras/bolsas) con
+  stepper, extras por pieza, nombre, WhatsApp, dirección, ubicación (liga o "Mi ubicación"
+  por GPS), fecha, horario, entrega a domicilio o en tienda, efectivo/transferencia, notas.
+  Total en vivo. Al enviar: folio `#N`, botón **"Enviar por WhatsApp"** con el resumen
+  prellenado al número de la tienda, y liga de seguimiento `?id=<uuid>` con el estatus.
+  Horarios y aviso de tiempo de entrega en `config.js` → `PICKUP`.
+- **SQL `0016_pickup_requests.sql`** (**APLICADA** 8 dic 2026 en `shelbys`):
+  `pickup_services` (lista de precios, legible por anon; `price_cents` nulo = bajo
+  cotización; `applies_to` limita un extra a una categoría — la suela solo a Tenis),
+  `pickup_settings` (recolección gratis desde 5 piezas), `pickup_requests` (RLS sin
+  políticas). `create_pickup_request` **recalcula el total en el servidor**; el navegador
+  solo muestra una vista previa. `get_pickup_status(uuid)` da al cliente solo lo mínimo
+  (sin dirección ni teléfono). `list_pickup_requests`/`set_pickup_status` validan el
+  secreto de publicación (mismo patrón que cupones).
+- **Precios para cambiarlos**: hoy se editan en la tabla `pickup_services` (no hay pantalla
+  en el POS todavía). El seed usa `on conflict do nothing`: re-correr 0016 no los pisa.
+- **POS**: Menú → Vender → **Recolecciones** (`pickup_requests_screen.dart` +
+  `services/pickup_service.dart`): pendientes/todas, detalle con copiar WhatsApp/dirección/
+  ubicación, "Pasar a: <siguiente>", elegir estatus o cancelar. Flujo: recibida → en camino
+  → limpieza → lista → en entrega → entregada (sin entrega a domicilio se salta "en
+  entrega"). `PickupStatus` en Dart, el `check` del SQL y `STATUSES` de `recoleccion/app.js`
+  deben coincidir (lo fija `test/recoleccion_test.dart`).
+- Verificado de punta a punta con datos de prueba (página local → Supabase real → POS web
+  local → estatus en la liga) y **borrados** después (`truncate ... restart identity`: la
+  primera solicitud real será la #1).
+

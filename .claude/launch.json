@@ -4,8 +4,26 @@
     {
       "name": "tienda",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8790", "--directory", "web-catalogo"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8790",
+        "--directory",
+        "web-catalogo"
+      ],
       "port": 8790
+    },
+    {
+      "name": "pos-web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "--yes",
+        "serve",
+        "build/web",
+        "-l",
+        "8791"
+      ],
+      "port": 8791
     }
   ]
 }

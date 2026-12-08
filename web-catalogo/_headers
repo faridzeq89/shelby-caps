@@ -15,3 +15,5 @@
   Cache-Control: no-cache
 /tarjeta/*
   Cache-Control: no-cache
+/recoleccion/*
+  Cache-Control: no-cache

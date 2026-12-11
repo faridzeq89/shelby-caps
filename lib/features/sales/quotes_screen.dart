@@ -16,7 +16,10 @@ import 'ticket_service.dart';
 /// Lista de cotizaciones vigentes. Se abre desde la pantalla de Venta. Al elegir
 /// "Pasar a venta" se cierra devolviendo la cotización para cargarla al carrito.
 class QuotesScreen extends StatefulWidget {
-  const QuotesScreen({super.key});
+  const QuotesScreen({super.key, this.abrir});
+
+  /// Id de una cotización cuyo detalle se abre al entrar (desde Pedidos).
+  final int? abrir;
 
   @override
   State<QuotesScreen> createState() => _QuotesScreenState();
@@ -32,6 +35,18 @@ class _QuotesScreenState extends State<QuotesScreen> {
   Profile get _actor => context.read<AuthController>().currentUser!;
 
   void _reload() => setState(() => _future = _repo.open());
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.abrir;
+    if (id != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final q = (await _future).where((q) => q.id == id).firstOrNull;
+        if (q != null && mounted) await _openDetail(q);
+      });
+    }
+  }
 
 
 

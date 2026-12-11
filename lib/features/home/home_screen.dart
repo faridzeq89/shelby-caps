@@ -34,6 +34,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _index = 0;
 
   final _inicioKey = GlobalKey<InicioScreenState>();
+  final _pedidosKey = GlobalKey<PedidosHubScreenState>();
   final _saleKey = GlobalKey<SaleScreenState>();
   // Época para reconstruir Productos al volver (datos frescos).
   int _prodEpoch = 0;
@@ -244,6 +245,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() {
       _index = i;
       if (i == ShellTab.inicio.index) _inicioKey.currentState?.reload();
+      if (i == ShellTab.pedidos.index) _pedidosKey.currentState?.reload();
       if (i == ShellTab.vender.index) _saleKey.currentState?.reloadCatalog();
       if (i == ShellTab.productos.index) _prodEpoch++;
     });
@@ -263,7 +265,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onGoTab: (t) => _onSelect(t.index),
       ),
       SaleScreen(key: _saleKey),
-      const PedidosHubScreen(),
+      PedidosHubScreen(
+        key: _pedidosKey,
+        onNuevaCotizacion: () {
+          _goTab(ShellTab.vender.index);
+          _saleKey.currentState?.setQuoteMode(true);
+        },
+      ),
       CatalogHomeScreen(key: ValueKey('prod-$_prodEpoch')),
       const MasScreen(),
     ];

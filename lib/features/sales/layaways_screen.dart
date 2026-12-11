@@ -16,7 +16,10 @@ import 'variant_picker.dart';
 final _df = DateFormat('dd/MM/yyyy');
 
 class LayawaysScreen extends StatefulWidget {
-  const LayawaysScreen({super.key});
+  const LayawaysScreen({super.key, this.nuevo = false});
+
+  /// Entra directo a "Nuevo apartado" (desde "+ Nuevo" de Pedidos).
+  final bool nuevo;
 
   @override
   State<LayawaysScreen> createState() => _LayawaysScreenState();
@@ -40,6 +43,17 @@ class _LayawaysScreenState extends State<LayawaysScreen> {
         _future = _load();
       });
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.nuevo) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _future; // necesita la sucursal
+        if (mounted) await _new();
+      });
+    }
+  }
+
   void _toast(String m) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
@@ -59,7 +73,7 @@ class _LayawaysScreenState extends State<LayawaysScreen> {
 
   Future<void> _open(String saleId) async {
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => _LayawayDetailScreen(saleId: saleId),
+      builder: (_) => LayawayDetailScreen(saleId: saleId),
     ));
     _reload();
   }
@@ -360,12 +374,14 @@ class _NewLayawayScreenState extends State<_NewLayawayScreen> {
 // Detalle de apartado
 // ===========================================================================
 
-class _LayawayDetailScreen extends StatefulWidget {
-  const _LayawayDetailScreen({required this.saleId});
+/// Detalle de un apartado (abonos, liquidar, reimprimir). Público para que
+/// Pedidos lo abra directo.
+class LayawayDetailScreen extends StatefulWidget {
+  const LayawayDetailScreen({super.key, required this.saleId});
   final String saleId;
 
   @override
-  State<_LayawayDetailScreen> createState() => _LayawayDetailScreenState();
+  State<LayawayDetailScreen> createState() => _LayawayDetailScreenState();
 }
 
 class _Detail {
@@ -379,7 +395,7 @@ class _Detail {
   final int balance;
 }
 
-class _LayawayDetailScreenState extends State<_LayawayDetailScreen> {
+class _LayawayDetailScreenState extends State<LayawayDetailScreen> {
   late final AppDatabase _db = context.read<AppDatabase>();
   late final LayawayRepository _repo = LayawayRepository(_db);
   late Future<_Detail> _future = _load();

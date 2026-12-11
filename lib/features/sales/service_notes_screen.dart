@@ -42,7 +42,13 @@ int? precioEnCentavos(String texto) {
 /// cobro se hace desde aquí cuando el cliente recoge: es una venta directa (sin
 /// productos) que confirma el precio, liga la nota y la marca pagada.
 class ServiceNotesScreen extends StatefulWidget {
-  const ServiceNotesScreen({super.key});
+  const ServiceNotesScreen({super.key, this.abrir, this.nueva = false});
+
+  /// Entra directo al formulario de nota nueva (desde "+ Nuevo" de Pedidos).
+  final bool nueva;
+
+  /// Id de una nota cuyo detalle se abre al entrar (desde Pedidos).
+  final int? abrir;
 
   @override
   State<ServiceNotesScreen> createState() => _ServiceNotesScreenState();
@@ -57,6 +63,23 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
   Profile get _actor => context.read<AuthController>().currentUser!;
 
   void _reload() => setState(() => _future = _repo.all());
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.nueva) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _new();
+      });
+    }
+    final id = widget.abrir;
+    if (id != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final n = (await _future).where((n) => n.id == id).firstOrNull;
+        if (n != null && mounted) await _openDetail(n);
+      });
+    }
+  }
 
   void _toast(String msg) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));

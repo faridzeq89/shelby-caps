@@ -1158,6 +1158,25 @@ Sin cambio de esquema. `features/home/inicio_screen.dart`:
   reemplaza a `tabIndex`; Balance ya abre Reportes encima; se agregaron
   Recolecciones y Notas. **No renombrar ids**: son lo guardado en la base.
 
+## Rediseño modelo A — parte 4: Pedidos (2026-12-11, rama `feat/rediseno-a-p4`)
+Sin cambio de esquema. La pestaña Pedidos deja de ser provisional:
+`features/home/pedidos_hub_screen.dart` es **una sola lista** de lo que está en
+curso — recolecciones abiertas, notas sin cobrar, apartados activos y cotizaciones
+abiertas — con chips de filtro y contador (`features/home/pedidos.dart`: regla pura
+de conteo, filtro y orden; urgente → nuevo → más reciente).
+- Cada tarjeta: tipo · folio, cliente, acción siguiente, estado con color de señal
+  (rojo vencido/atrasado, azul recolección nueva, verde lista) e importe ("Resta",
+  "Total" o "Por definir").
+- **Abre los detalles de siempre, sin reescribirlos**: `LayawayDetailScreen` se
+  volvió pública; `QuotesScreen(abrir: id)` y `ServiceNotesScreen(abrir: id)`
+  entran a su lista y abren ese detalle; recolecciones usan
+  `PickupRequestDetailScreen`.
+- **+ Nuevo**: Cotización (salta a Vender en modo cotización), Apartado
+  (`LayawaysScreen(nuevo: true)`), Nota (`ServiceNotesScreen(nueva: true)`).
+  Historial de ventas = ícono de la barra.
+- Las recolecciones se piden aparte (timeout 8 s): sin internet la lista sale sin
+  ellas. La pestaña recarga al volver a ella y al regresar de un detalle.
+
 ## Orden mínimo para operar
 Fases 1 → 2 → 3 → 4 → 5 dan una tienda vendiendo con corte de caja. La 6 y 7 se piden la
 primera semana. La 8 (respaldo robusto) es la red de seguridad.

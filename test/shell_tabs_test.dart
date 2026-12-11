@@ -1,7 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:pos_boutique/features/home/pedidos_hub_screen.dart';
+import 'package:pos_boutique/features/home/pedidos.dart';
 import 'package:pos_boutique/features/home/shell_tabs.dart';
 
 void main() {
@@ -16,16 +15,9 @@ void main() {
     expect(ShellTab.vender.index, 1);
   });
 
-  testWidgets('Pedidos muestra las cinco listas de hoy', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: PedidosHubScreen()));
-    for (final t in [
-      'Recolecciones',
-      'Notas de servicio',
-      'Apartados',
-      'Cotizaciones',
-      'Historial de ventas',
-    ]) {
-      expect(find.text(t), findsOneWidget, reason: t);
-    }
+  test('Pedidos junta en una lista las cuatro clases de pedido en curso', () {
+    // Antes eran cinco listas separadas; el historial ahora es un botón.
+    expect(PedidoTipo.values.map((t) => t.plural),
+        ['Recolecciones', 'Notas', 'Apartados', 'Cotizaciones']);
   });
 }

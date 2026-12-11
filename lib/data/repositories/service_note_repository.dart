@@ -122,6 +122,16 @@ class ServiceNoteRepository {
   ServiceNoteRepository(this._db);
   final AppDatabase _db;
 
+  /// Notas sin cobrar (pieza en limpieza o por entregar): "Por atender".
+  Future<int> pendingCount() async {
+    final n = _db.serviceNotes.id.count();
+    final row = await (_db.selectOnly(_db.serviceNotes)
+          ..addColumns([n])
+          ..where(_db.serviceNotes.saleId.isNull()))
+        .getSingle();
+    return row.read(n) ?? 0;
+  }
+
   Future<List<ServiceNote>> all() => (_db.select(_db.serviceNotes)
         ..orderBy([
           (t) =>

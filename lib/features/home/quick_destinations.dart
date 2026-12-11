@@ -2,31 +2,34 @@ import 'package:flutter/material.dart';
 
 import '../customers/customers_screen.dart';
 import '../expenses/expenses_screen.dart';
+import '../reports/reports_screen.dart';
 import '../sales/gift_cards_screen.dart';
 import '../sales/layaways_screen.dart';
+import '../sales/pickup_requests_screen.dart';
 import '../sales/quotes_screen.dart';
+import '../sales/service_notes_screen.dart';
+import 'shell_tabs.dart';
 
-/// Una entrada posible del menú rápido de abajo.
+/// Un acceso posible de Inicio (lo que antes armaba la barra de abajo).
 ///
 /// Hay dos clases y la diferencia importa:
 ///
-/// - **Pestañas** ([tabIndex] no nulo): Inicio, Vender, Inventario y Balance
-///   viven siempre en el `IndexedStack` y conservan su estado. Por eso el
-///   carrito no se pierde aunque el dueño quite "Vender" de la barra: la
-///   pantalla sigue ahí, solo deja de tener atajo.
-/// - **Atajos** ([builder] no nulo): abren una pantalla encima. No se quedan
-///   marcados como seleccionados porque no son un lugar donde uno "está".
+/// - **Pestañas** ([tab] no nulo): Vender y Productos saltan a su pestaña,
+///   que conserva su estado (el carrito no se pierde).
+/// - **Atajos** ([builder] no nulo): abren una pantalla encima.
 class QuickDestination {
   const QuickDestination({
     required this.id,
     required this.label,
     required this.icon,
     required this.selectedIcon,
-    this.tabIndex,
+    this.tab,
     this.builder,
     this.adminOnly = false,
-  }) : assert(tabIndex != null || builder != null,
-            'Un destino es pestaña o abre una pantalla');
+  }) : assert(
+         tab != null || builder != null,
+         'Un destino es pestaña o abre una pantalla',
+       );
 
   /// Clave estable con la que se guarda la configuración. **No renombrar**: es
   /// lo que queda escrito en la base del dueño.
@@ -35,47 +38,40 @@ class QuickDestination {
   final IconData icon;
   final IconData selectedIcon;
 
-  /// Pestaña del shell (0 Inicio · 1 Vender · 2 Inventario · 3 Balance).
-  final int? tabIndex;
+  /// Pestaña del shell a la que salta.
+  final ShellTab? tab;
 
   /// Pantalla que se abre encima, para los atajos.
   final Widget Function()? builder;
 
   final bool adminOnly;
 
-  bool get isTab => tabIndex != null;
+  bool get isTab => tab != null;
 }
 
-/// Todo lo que se puede poner en la barra de abajo. El orden de esta lista es
+/// Todo lo que se puede poner en Accesos. El orden de esta lista es
 /// el que se ofrece al configurar.
 const quickDestinations = <QuickDestination>[
-  QuickDestination(
-    id: 'inicio',
-    label: 'Inicio',
-    icon: Icons.home_outlined,
-    selectedIcon: Icons.home,
-    tabIndex: 0,
-  ),
   QuickDestination(
     id: 'vender',
     label: 'Vender',
     icon: Icons.point_of_sale_outlined,
     selectedIcon: Icons.point_of_sale,
-    tabIndex: 1,
+    tab: ShellTab.vender,
   ),
   QuickDestination(
     id: 'inventario',
-    label: 'Inventario',
+    label: 'Productos',
     icon: Icons.inventory_2_outlined,
     selectedIcon: Icons.inventory_2,
-    tabIndex: 2,
+    tab: ShellTab.productos,
   ),
   QuickDestination(
     id: 'balance',
     label: 'Balance',
     icon: Icons.bar_chart_outlined,
     selectedIcon: Icons.bar_chart,
-    tabIndex: 3,
+    builder: ReportsScreen.new,
   ),
   QuickDestination(
     id: 'cotizaciones',
@@ -97,6 +93,20 @@ const quickDestinations = <QuickDestination>[
     icon: Icons.card_giftcard,
     selectedIcon: Icons.card_giftcard,
     builder: GiftCardsScreen.new,
+  ),
+  QuickDestination(
+    id: 'recolecciones',
+    label: 'Recolecciones',
+    icon: Icons.local_shipping_outlined,
+    selectedIcon: Icons.local_shipping,
+    builder: PickupRequestsScreen.new,
+  ),
+  QuickDestination(
+    id: 'notas',
+    label: 'Notas',
+    icon: Icons.cleaning_services_outlined,
+    selectedIcon: Icons.cleaning_services,
+    builder: ServiceNotesScreen.new,
   ),
   QuickDestination(
     id: 'clientes',
@@ -121,3 +131,15 @@ QuickDestination? destinationById(String id) {
   }
   return null;
 }
+
+/// Los accesos que se muestran en Inicio: resuelve los ids guardados, ignora
+/// los que ya no existen (como "inicio" de la barra vieja) y los de dueño
+/// cuando entra un cajero.
+List<QuickDestination> accesosVisibles(
+  Iterable<String> ids, {
+  required bool isAdmin,
+}) => ids
+    .map(destinationById)
+    .whereType<QuickDestination>()
+    .where((d) => isAdmin || !d.adminOnly)
+    .toList();

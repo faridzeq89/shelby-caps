@@ -260,6 +260,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         key: _inicioKey,
         onRegistrarVenta: _goVender,
         onGoBalance: _openReports,
+        onGoTab: (t) => _onSelect(t.index),
       ),
       SaleScreen(key: _saleKey),
       const PedidosHubScreen(),

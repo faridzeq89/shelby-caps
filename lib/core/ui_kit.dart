@@ -153,6 +153,68 @@ class SurfaceCard extends StatelessWidget {
   }
 }
 
+/// Tarjeta destacada (la de "Ventas de hoy" en Inicio): negra en claro y un
+/// escalón más clara que el fondo en oscuro — una tarjeta blanca sobre negro
+/// deslumbra. Dentro, el texto, los íconos y el `FilledButton` ya vienen con
+/// el contraste correcto; quien la usa no elige colores.
+class InverseCard extends StatelessWidget {
+  const InverseCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(18),
+  });
+
+  final Widget child;
+  final EdgeInsets padding;
+
+  /// Texto secundario dentro de la tarjeta.
+  static Color mutedOn(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? AppColors.inkMuted
+      : AppColors.bg.withValues(alpha: 0.72);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final fondo = dark ? AppColors.raised : AppColors.ink;
+    final texto = dark ? AppColors.ink : AppColors.bg;
+    final botonFondo = dark ? AppColors.accent : AppColors.surface;
+    final botonTexto = dark ? AppColors.onAccent : AppColors.ink;
+    return Material(
+      color: fondo,
+      borderRadius: BorderRadius.circular(AppRadii.surface),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: theme.copyWith(
+          filledButtonTheme: FilledButtonThemeData(
+            style: FilledButton.styleFrom(
+              backgroundColor: botonFondo,
+              foregroundColor: botonTexto,
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadii.control),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          dividerColor: texto.withValues(alpha: 0.18),
+        ),
+        child: IconTheme(
+          data: IconThemeData(color: texto),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: texto),
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Encabezado de sección: título a la izquierda, acción opcional a la derecha.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.title, {super.key, this.action});
@@ -271,10 +333,7 @@ class WarningBanner extends StatelessWidget {
                   message,
                   style: TextStyle(color: AppColors.ink, fontSize: 13),
                 ),
-                if (action != null) ...[
-                  const SizedBox(height: 8),
-                  action!,
-                ],
+                if (action != null) ...[const SizedBox(height: 8), action!],
               ],
             ),
           ),
@@ -306,8 +365,9 @@ class StatBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
-      crossAxisAlignment:
-          alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: alignEnd
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         Text(
           label,
@@ -505,16 +565,18 @@ class EmptyState extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w800),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
             ),
             if (hint != null) ...[
               const SizedBox(height: 4),
               Text(
                 hint!,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
             if (action != null) ...[const SizedBox(height: 16), action!],
@@ -558,8 +620,7 @@ class BrandLogo extends StatelessWidget {
 /// Si se pasa [logo], se muestra esa imagen en vez del texto [title] (que se
 /// conserva como respaldo/semántica).
 class AppBarTitle extends StatelessWidget {
-  const AppBarTitle(
-      {super.key, required this.title, this.subtitle, this.logo});
+  const AppBarTitle({super.key, required this.title, this.subtitle, this.logo});
 
   final String title;
   final String? subtitle;
@@ -637,15 +698,22 @@ class ActionRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(title,
-                        style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                            color: color)),
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
                     if (subtitle != null)
-                      Text(subtitle!,
-                          style: TextStyle(
-                              fontSize: 12.5, color: AppColors.inkMuted)),
+                      Text(
+                        subtitle!,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.inkMuted,
+                        ),
+                      ),
                   ],
                 ),
               ),

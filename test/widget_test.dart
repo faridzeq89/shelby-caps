@@ -62,7 +62,7 @@ void main() {
       await enterPin(tester, '5678');
 
       // Cae en la pantalla de Inicio (panel del día) con las 5 pestañas.
-      expect(find.text('Ventas hoy'), findsOneWidget);
+      expect(find.text('Ventas de hoy'), findsOneWidget);
       expect(find.text('Pedidos'), findsWidgets);
       expect(find.text('Productos'), findsWidgets);
       expect(find.text('Más'), findsWidgets);

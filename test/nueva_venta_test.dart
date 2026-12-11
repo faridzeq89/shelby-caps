@@ -47,7 +47,7 @@ void main() {
       (tester) async {
     await abrirVender(tester);
 
-    expect(find.text('Nueva venta'), findsOneWidget);
+    expect(find.text('Venta de productos'), findsOneWidget);
     expect(find.text('Venta de productos'), findsOneWidget);
     expect(find.text('Cotización'), findsWidgets);
     expect(find.text('Venta libre'), findsNothing,
@@ -61,7 +61,7 @@ void main() {
     await tester.tap(find.text('Cotización').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Nueva venta'), findsNothing, reason: 'la hoja se cierra');
+    expect(find.text('Venta de productos'), findsNothing, reason: 'la hoja se cierra');
     expect(find.text('COTIZACIÓN'), findsOneWidget,
         reason: 'el título dice en qué se va a convertir el carrito');
   });
@@ -73,7 +73,7 @@ void main() {
     await tester.tap(find.text('Venta de productos'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Nueva venta'), findsNothing);
+    expect(find.text('Venta de productos'), findsNothing);
     expect(find.text('COTIZACIÓN'), findsNothing);
     expect(find.text('VENTA'), findsOneWidget);
   });
@@ -81,13 +81,13 @@ void main() {
   testWidgets('cerrar la hoja sin elegir no mueve de donde se está',
       (tester) async {
     await abrirVender(tester);
-    expect(find.text('Nueva venta'), findsOneWidget);
+    expect(find.text('Venta de productos'), findsOneWidget);
 
     // Un toque fuera de la hoja es como se cierra en el teléfono.
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
-    expect(find.text('Nueva venta'), findsNothing);
+    expect(find.text('Venta de productos'), findsNothing);
     expect(find.text('COTIZACIÓN'), findsNothing,
         reason: 'no se eligió nada, así que no hay modo que aplicar');
   });

@@ -14,29 +14,11 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  test('de fábrica salen las cuatro de siempre, con nombre', () async {
+  test('de fábrica salen los accesos de siempre', () async {
     final menu = QuickMenu(db);
     await menu.load();
 
-    expect(menu.ids, ['inicio', 'vender', 'inventario', 'balance']);
-    expect(menu.showLabels, isTrue);
-  });
-
-  test('los nombres se esconden a partir del sexto botón', () async {
-    final menu = QuickMenu(db);
-    await menu.save(['inicio', 'vender', 'inventario', 'balance']);
-    expect(menu.showLabels, isTrue);
-    expect(menu.labelSize, 11.5, reason: 'con 4 hay espacio de sobra');
-
-    await menu
-        .save(['inicio', 'vender', 'inventario', 'balance', 'cotizaciones']);
-    expect(menu.showLabels, isTrue, reason: 'con 5 todavía caben');
-    expect(menu.labelSize, 10.5, reason: 'pero un poco más chicos');
-
-    await menu.save([
-      'inicio', 'vender', 'inventario', 'balance', 'cotizaciones', 'apartados',
-    ]);
-    expect(menu.showLabels, isFalse, reason: 'con 6 ya no caben');
+    expect(menu.ids, ['vender', 'cotizaciones', 'clientes', 'balance']);
   });
 
   test('la configuración sobrevive a reabrir la app', () async {
@@ -74,12 +56,28 @@ void main() {
     expect(resueltos.map((d) => d.id), ['vender', 'balance']);
   });
 
-  test('las cuatro pestañas siguen siendo pestañas, no atajos', () {
-    for (final id in QuickMenu.defaults) {
-      expect(destinationById(id)!.isTab, isTrue,
-          reason: 'deben conservar su estado, como el carrito de Vender');
-    }
-    expect(destinationById('cotizaciones')!.isTab, isFalse,
-        reason: 'los atajos abren pantalla encima');
+  test('Vender y Productos llevan a su pestaña; lo demás abre pantalla', () {
+    expect(destinationById('vender')!.isTab, isTrue,
+        reason: 'el carrito vive en la pestaña');
+    expect(destinationById('inventario')!.label, 'Productos');
+    expect(destinationById('inventario')!.isTab, isTrue);
+    expect(destinationById('balance')!.isTab, isFalse,
+        reason: 'Reportes ya no es pestaña: se abre encima');
+    expect(destinationById('cotizaciones')!.isTab, isFalse);
+  });
+
+  test('una config vieja con "inicio" no lo muestra en Accesos', () async {
+    final menu = QuickMenu(db);
+    await menu.save(['inicio', 'vender', 'inventario', 'balance']);
+    expect(accesosVisibles(menu.ids, isAdmin: true).map((d) => d.id),
+        ['vender', 'inventario', 'balance']);
+  });
+
+  test('un cajero no ve accesos solo de dueño', () {
+    final ids = ['vender', 'gastos', 'clientes'];
+    expect(accesosVisibles(ids, isAdmin: false).map((d) => d.id),
+        ['vender', 'clientes']);
+    expect(accesosVisibles(ids, isAdmin: true).map((d) => d.id),
+        ['vender', 'gastos', 'clientes']);
   });
 }

@@ -6,7 +6,7 @@ import '../../services/auth_controller.dart';
 import '../../services/quick_menu.dart';
 import '../home/quick_destinations.dart';
 
-/// Elige qué botones salen en la barra de abajo y en qué orden.
+/// Elige qué accesos salen en Inicio y en qué orden.
 ///
 /// Cada tienda usa la app distinto: una vive en Vender y Balance, otra necesita
 /// Apartados a la mano. Por eso lo decide el dueño.
@@ -18,7 +18,12 @@ class QuickMenuScreen extends StatefulWidget {
 }
 
 class _QuickMenuScreenState extends State<QuickMenuScreen> {
-  late List<String> _selected = List.of(context.read<QuickMenu>().ids);
+  // Ids de una versión vieja (como "inicio" de la barra) se descartan aquí.
+  late List<String> _selected = context
+      .read<QuickMenu>()
+      .ids
+      .where((id) => destinationById(id) != null)
+      .toList();
 
   bool get _isAdmin => context.read<AuthController>().isAdmin;
 
@@ -50,11 +55,10 @@ class _QuickMenuScreenState extends State<QuickMenuScreen> {
     final disponibles = quickDestinations
         .where((d) => (!d.adminOnly || _isAdmin) && !_selected.contains(d.id))
         .toList();
-    final conEtiqueta = _selected.length <= QuickMenu.labelLimit;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Menú rápido'),
+        title: const Text('Accesos de Inicio'),
         actions: [
           TextButton(
             onPressed: () async {
@@ -70,30 +74,14 @@ class _QuickMenuScreenState extends State<QuickMenuScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          SurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Elige los botones de la barra de abajo. Arrastra para '
-                  'cambiar el orden.',
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  conEtiqueta
-                      ? 'Con ${_selected.length} botones se ve el ícono y el '
-                          'nombre. Del sexto en adelante, solo el ícono.'
-                      : 'Con ${_selected.length} botones se ve solo el ícono: '
-                          'los nombres ya no caben sin cortarse.',
-                  style: TextStyle(
-                      fontSize: 13,
-                      color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ],
+          const SurfaceCard(
+            child: Text(
+              'Elige los atajos que salen en Inicio. Arrastra para cambiar '
+              'el orden.',
             ),
           ),
           const SizedBox(height: 20),
-          SectionHeader('En la barra (${_selected.length})'),
+          SectionHeader('En Inicio (${_selected.length})'),
           if (_selected.isEmpty)
             const SurfaceCard(
               child: Text('Sin botones. Se usarán los de fábrica.'),
@@ -112,7 +100,7 @@ class _QuickMenuScreenState extends State<QuickMenuScreen> {
           const SizedBox(height: 20),
           const SectionHeader('Disponibles'),
           if (disponibles.isEmpty)
-            const SurfaceCard(child: Text('Ya están todos en la barra.'))
+            const SurfaceCard(child: Text('Ya están todos en Inicio.'))
           else
             for (final d in disponibles)
               Padding(
@@ -163,8 +151,7 @@ class _QuickMenuScreenState extends State<QuickMenuScreen> {
                 children: [
                   Text(d.label,
                       style: const TextStyle(fontWeight: FontWeight.w800)),
-                  if (!d.isTab)
-                    Text('Atajo: abre la pantalla',
+                  Text(d.isTab ? 'Lleva a su pestaña' : 'Abre la pantalla',
                         style: TextStyle(
                             fontSize: 11.5,
                             color: theme.colorScheme.onSurfaceVariant)),

@@ -107,4 +107,17 @@ void main() {
       expect((await cargar()).mode, AppearanceMode.light);
     });
   });
+
+  // La tarjeta destacada de Inicio (InverseCard): negra en claro, un escalón
+  // más clara que el fondo en oscuro. Texto y botón tienen que leerse.
+  test('la tarjeta destacada se lee en claro y en oscuro', () {
+    const l = Palette.light;
+    expect(contraste(l.bg, l.ink), greaterThanOrEqualTo(7));
+    expect(contraste(l.ink, l.surface), greaterThanOrEqualTo(7),
+        reason: 'botón blanco con texto negro');
+    const d = Palette.dark;
+    expect(contraste(d.ink, d.raised), greaterThanOrEqualTo(7));
+    expect(contraste(d.inkMuted, d.raised), greaterThanOrEqualTo(4.5));
+    expect(contraste(d.onAccent, d.accent), greaterThanOrEqualTo(7));
+  });
 }

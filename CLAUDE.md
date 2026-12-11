@@ -40,32 +40,35 @@ Hereda del POS Boutique toda la base de retail.
 > la app (roles/PIN), no la RLS de Postgres (esa solo protege el espejo de respaldo).
 
 ## Sistema visual (no negociable)
-De fábrica es **vino casi rojo sobre gris casi negro**, pero el color **lo elige el
-dueño** desde Ajustes → Colores. Vive en cuatro archivos y en ningún otro lado:
+**Blanco y negro**, con verde, rojo y azul solo como señal (cobrado/listo · falta/
+vencido/borrar · nuevo/información). Lo eligió el cliente con el modelo A (dic 2026);
+ya **no** se elige color. El dueño solo decide la **Apariencia** (Más → Este aparato →
+Apariencia): Claro, Oscuro o Igual que el teléfono (de fábrica). Vive en cuatro
+archivos y en ningún otro lado:
 
-- `core/palette.dart` — deriva la paleta completa de **un solo color** (`Palette.fromSeed`)
-  midiendo contraste WCAG. El dueño solo escoge la semilla y si el fondo es oscuro o
-  claro; todo lo demás se calcula para que siga leyéndose. Aquí no se ponen colores "a
-  ojo": si un tono no cumple, `readableOn` lo aclara u oscurece conservando el matiz, y
-  el semáforo (`success`/`danger`) se elige del que **no** se confunda con la marca.
-- `core/theme.dart` — estiliza los componentes Material estándar (AppBar, Card,
-  botones, inputs, diálogos). **No pongas `border:` propio en un `InputDecoration`**:
-  pisa el redondeo del tema y devuelve las esquinas cuadradas de Material.
-- `core/ui_kit.dart` — lo que Material no da: `AppColors`, `AppRadii`, `money()`,
-  `SurfaceCard`, `SectionHeader`, `StatusPill`, `StatBlock`/`StatCard`,
-  `QuickTile`, `SearchField`, `FilterChipsRow`, `EmptyState`, `AppBarTitle`.
-- `services/palette_settings.dart` — guarda **solo** la semilla y oscuro/claro
-  (`theme_seed`, `theme_dark`) y aplica la paleta. Nunca se guarda la paleta completa:
-  así no puede quedar grabada una combinación ilegible de una versión vieja.
+- `core/palette.dart` — dos paletas fijas, `Palette.light` y `Palette.dark` (campo
+  `isDark`, no `dark`: choca con el static). Tokens medidos con WCAG; el rojo claro es
+  `#B91C1C` y no `#DC2626` porque éste no llega a 4.5:1 sobre el fondo `#F4F4F5`.
+- `core/theme.dart` — `buildAppTheme(Palette p)`. `MaterialApp` recibe `theme` y
+  `darkTheme`; el `builder` copia la paleta **efectiva** a `AppColors`. `ColorScheme`
+  armado a mano (sin `fromSeed`, que mete tintes de color). **No pongas `border:` propio
+  en un `InputDecoration`**: pisa el redondeo del tema.
+- `core/ui_kit.dart` — lo que Material no da: `AppColors` (con `info` y `raised`),
+  `AppRadii`, `money()`, `SurfaceCard`, `SectionHeader`, `StatusPill`,
+  `StatBlock`/`StatCard`, `QuickTile`, `SearchField`, `FilterChipsRow`, `EmptyState`,
+  `AppBarTitle`, `ActionRow`/`ActionGroup` (renglones de opciones de Más y Pedidos).
+- `services/palette_settings.dart` — guarda **solo** `theme_mode` (`light|dark|system`).
+  Si falta, respeta el `theme_dark` viejo. `theme_seed`/`theme_dark` **no se borran**:
+  el respaldo `respaldo-2026-12-11-antes-rediseno-a` los sigue leyendo.
 
 Reglas: ninguna pantalla define colores, radios ni formatea dinero a mano. Si algo
 no se puede armar con los primitivos, **se agrega al kit**, no se copia en la
 pantalla. Las listas vacías usan `EmptyState`, nunca `Center(child: Text(...))`.
 
-**`AppColors` es mutable** (cambia al elegir color), así que sus valores **no son
+**`AppColors` es mutable** (cambia con la apariencia), así que sus valores **no son
 `const`**: `const Icon(..., color: AppColors.accent)` no compila. Se escribe sin `const`.
-`test/paleta_test.dart` mide el contraste de las 12 sugerencias **y de casos extremos**
-(blanco, negro, neón, gris) en oscuro y en claro; si una pieza deja de leerse, falla.
+`test/paleta_test.dart` mide el contraste de las dos paletas (texto, señales, botones,
+iconos) y la carga/guardado de la apariencia.
 
 ## Convenciones (no negociables)
 - **Dinero en centavos enteros** (`*_cents INTEGER`). Nunca `double`/`float`.
@@ -1101,6 +1104,39 @@ quien puede precios en **Catálogo → botón del rayo (Umbral de mayoreo)**.
   `shelbys` y **redeployar `web-catalogo/`** a Cloudflare Pages para que la tienda muestre el
   mayoreo nuevo. Sin eso, el POS ya funciona; la tienda solo ignora el mayoreo.
 - 298 pruebas verdes, `flutter analyze` limpio. **Sin APK** (a pedido del dueño).
+
+## Rediseño modelo A — partes 1 y 2 (2026-12-11, rama `feat/rediseno-a`)
+El cliente eligió el **modelo A** (diseño: `docs/superpowers/specs/2026-12-11-rediseno-modelo-a-design.md`,
+plan: `docs/superpowers/plans/2026-12-11-rediseno-a-partes-1-2.md`). Sin cambio de
+esquema Drift ni Supabase.
+
+**Respaldo para volver atrás:** tag `respaldo-2026-12-11-antes-rediseno-a` y rama
+`respaldo/antes-rediseno-a` (commit `72ef3af`), en GitHub. La base de datos es la misma,
+así que una tablet puede regresar a ese build sin perder nada.
+
+- **Parte 1 — Tema blanco y negro + Apariencia** (ver *Sistema visual*).
+- **Parte 2 — Navegación**: cinco pestañas fijas **Inicio · Vender · Pedidos ·
+  Productos · Más** (`features/home/shell_tabs.dart`, `ShellTab.vender.index == 1` porque
+  `SaleHandoff` salta ahí). Abajo en teléfono; **barra lateral (`NavigationRail`) desde
+  840 px**. El `IndexedStack` conserva el carrito al cambiar de pestaña.
+  - **Se eliminó el menú lateral** (`app_drawer.dart`) y el parámetro `onMenu` de las
+    pantallas. Todo lo que tenía está en **Más** (`mas_screen.dart`): cinco grupos
+    (Dinero, Clientes, Tienda en línea, Negocio, Este aparato) generados por
+    `masSections(isAdmin:, isWeb:)`, función pura con los mismos permisos que el menú
+    (prueba `test/mas_test.dart`). "Empezar de cero" y "Pasar a la app" solo en web.
+  - **Pedidos** (`pedidos_hub_screen.dart`) es **provisional**: abre Recolecciones,
+    Notas, Apartados, Cotizaciones e Historial. La Parte 4 la vuelve una lista única.
+  - **Productos** es el `CatalogHomeScreen` (antes la pestaña "Inventario").
+    **Reportes** ya no es pestaña: se abre desde Más y desde "Ver balance" de Inicio.
+  - **Menú rápido** (`QuickMenu`) sigue en el código pero ya no arma la barra; la
+    Parte 3 lo reusa como "Accesos" de Inicio.
+- 314 pruebas verdes, `flutter analyze` limpio.
+- **Pendiente:** revisar a ojo en el navegador (claro/oscuro, teléfono/tablet). El build
+  web compila y sirve con `crossOriginIsolated = true`, pero el panel del navegador
+  estaba oculto y en ese estado Flutter no termina de arrancar (le pasa igual al build
+  anterior), así que no se vio pintado.
+- Siguen: Parte 3 Inicio (Por atender + Accesos), 4 Pedidos, 5 Productos, 6 Vender/Cobro,
+  7 Tienda web. Una o dos por sesión.
 
 ## Orden mínimo para operar
 Fases 1 → 2 → 3 → 4 → 5 dan una tienda vendiendo con corte de caja. La 6 y 7 se piden la

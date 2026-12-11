@@ -223,7 +223,7 @@ class _KeyState extends State<_Key> {
     final child = widget.icon != null
         ? Icon(widget.icon,
             size: 30,
-            color: widget.filled ? Colors.white : scheme.onSurface)
+            color: widget.filled ? scheme.onPrimary : scheme.onSurface)
         : Text(
             widget.label ?? '',
             style: TextStyle(

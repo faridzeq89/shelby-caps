@@ -160,7 +160,7 @@ class _MigrateToAppScreenState extends State<MigrateToAppScreen> {
                       width: 18,
                       height: 18,
                       child:
-                          CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.cloud_upload_outlined),
               label: Text(_busy ? 'Subiendo…' : 'Subir mi información a la nube'),
             ),

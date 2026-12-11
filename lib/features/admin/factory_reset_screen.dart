@@ -143,7 +143,7 @@ class _FactoryResetScreenState extends State<FactoryResetScreen> {
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
+                            strokeWidth: 2))
                     : const Icon(Icons.delete_forever),
                 label: Text(_busy ? 'Borrando…' : 'Borrar todo y empezar de cero'),
               ),

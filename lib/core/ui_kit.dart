@@ -594,3 +594,90 @@ class AppBarTitle extends StatelessWidget {
     );
   }
 }
+
+/// Renglón tocable de una lista de opciones: icono, título, subtítulo
+/// opcional y flecha. Es la pieza de "Más" y de los accesos de Pedidos.
+class ActionRow extends StatelessWidget {
+  const ActionRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.destructive = false,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+
+  /// Lo que va antes de la flecha (un contador, un estado).
+  final Widget? trailing;
+
+  /// En rojo (cerrar sesión, borrar).
+  final bool destructive;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = destructive ? AppColors.danger : AppColors.ink;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: color),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(title,
+                        style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: color)),
+                    if (subtitle != null)
+                      Text(subtitle!,
+                          style: TextStyle(
+                              fontSize: 12.5, color: AppColors.inkMuted)),
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[trailing!, const SizedBox(width: 6)],
+              if (!destructive)
+                Icon(Icons.chevron_right, size: 20, color: AppColors.inkMuted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tarjeta con varios [ActionRow] separados por una línea tenue.
+class ActionGroup extends StatelessWidget {
+  const ActionGroup({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) Divider(height: 1, indent: 50, color: AppColors.border),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}

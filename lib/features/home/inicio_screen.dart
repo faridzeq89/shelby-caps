@@ -16,12 +16,10 @@ import '../sales/quotes_screen.dart';
 class InicioScreen extends StatefulWidget {
   const InicioScreen({
     super.key,
-    required this.onMenu,
     required this.onRegistrarVenta,
     required this.onGoBalance,
   });
 
-  final VoidCallback onMenu;
   final VoidCallback onRegistrarVenta;
   final VoidCallback onGoBalance;
 
@@ -78,12 +76,6 @@ class InicioScreenState extends State<InicioScreen> {
     final auth = context.watch<AuthController>();
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.menu),
-          onPressed: widget.onMenu,
-          tooltip: 'Menú',
-        ),
-        titleSpacing: 0,
         title: AppBarTitle(
           title: 'SHELBY CAPS',
           subtitle: auth.isAdmin ? 'Propietario' : 'Cajero',

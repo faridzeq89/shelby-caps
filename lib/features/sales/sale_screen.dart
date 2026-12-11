@@ -64,10 +64,8 @@ class _CartLine {
 }
 
 class SaleScreen extends StatefulWidget {
-  const SaleScreen({super.key, this.onMenu});
+  const SaleScreen({super.key});
 
-  /// Si se provee, muestra la hamburguesa que abre el menú del shell.
-  final VoidCallback? onMenu;
 
   @override
   State<SaleScreen> createState() => SaleScreenState();
@@ -627,13 +625,6 @@ class SaleScreenState extends State<SaleScreen> {
     final narrow = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       appBar: AppBar(
-        leading: widget.onMenu == null
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.menu),
-                onPressed: widget.onMenu,
-                tooltip: 'Menú'),
-        titleSpacing: widget.onMenu == null ? null : 0,
         // El título dice en qué se va a convertir el carrito. Es el único
         // indicador del modo, y tiene que verse en tablet y en teléfono.
         title: AppBarTitle(

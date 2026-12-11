@@ -118,6 +118,19 @@ ThemeData buildAppTheme(Palette p) {
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
     ),
 
+    // Barra lateral (tablet/PC): mismo lenguaje que la barra de abajo —
+    // píldora rellena en el seleccionado, gris atenuado en los demás.
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: surface,
+      indicatorColor: brand,
+      selectedIconTheme: IconThemeData(color: onAccent),
+      unselectedIconTheme: IconThemeData(color: inkMuted),
+      selectedLabelTextStyle:
+          TextStyle(color: ink, fontWeight: FontWeight.w900, fontSize: 12),
+      unselectedLabelTextStyle:
+          TextStyle(color: inkMuted, fontWeight: FontWeight.w700, fontSize: 12),
+    ),
+
     // CTA principal: negro con texto blanco (en oscuro, al revés).
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

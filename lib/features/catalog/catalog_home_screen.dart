@@ -19,10 +19,8 @@ import 'import_screen.dart';
 import 'product_editor_screen.dart';
 
 class CatalogHomeScreen extends StatefulWidget {
-  const CatalogHomeScreen({super.key, this.onMenu});
+  const CatalogHomeScreen({super.key});
 
-  /// Si se provee, muestra la hamburguesa que abre el menú del shell.
-  final VoidCallback? onMenu;
 
   @override
   State<CatalogHomeScreen> createState() => _CatalogHomeScreenState();
@@ -246,13 +244,7 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        leading: widget.onMenu == null
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.menu),
-                onPressed: widget.onMenu,
-                tooltip: 'Menú'),
-        title: const Text('Inventario'),
+        title: const Text('Productos'),
         actions: [
           IconButton(
             tooltip: 'Compartir la tienda en línea',

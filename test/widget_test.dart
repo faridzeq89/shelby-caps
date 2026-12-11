@@ -61,20 +61,21 @@ void main() {
 
       await enterPin(tester, '5678');
 
-      // Cae en la pantalla de Inicio (panel del día) con el bottom-nav de 4.
+      // Cae en la pantalla de Inicio (panel del día) con las 5 pestañas.
       expect(find.text('Ventas hoy'), findsOneWidget);
-      expect(find.text('Inventario'), findsOneWidget);
-      expect(find.text('Balance'), findsWidgets);
+      expect(find.text('Pedidos'), findsWidgets);
+      expect(find.text('Productos'), findsWidgets);
+      expect(find.text('Más'), findsWidgets);
 
-      // Abre el menú hamburguesa.
-      await tester.tap(find.byIcon(Icons.menu).first);
+      // Ya no hay menú hamburguesa: lo de configurar vive en la pestaña Más.
+      await tester.tap(find.text('Más').last);
       await tester.pumpAndSettle();
 
       // El cajero ve funciones básicas pero NO las de administración.
-      expect(find.text('Punto de venta'), findsOneWidget);
+      expect(find.text('Corte de caja'), findsOneWidget);
       expect(find.text('Usuarios'), findsNothing);
-      expect(find.text('Respaldo (nube)'), findsNothing);
-      expect(find.text('Administración'), findsNothing);
+      expect(find.text('Respaldo en la nube'), findsNothing);
+      expect(find.text('Cerrar sesión'), findsOneWidget);
     },
   );
 

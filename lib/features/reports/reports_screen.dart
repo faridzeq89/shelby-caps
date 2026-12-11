@@ -29,10 +29,8 @@ class ReportTable {
 }
 
 class ReportsScreen extends StatefulWidget {
-  const ReportsScreen({super.key, this.onMenu});
+  const ReportsScreen({super.key});
 
-  /// Si se provee, muestra la hamburguesa que abre el menú del shell.
-  final VoidCallback? onMenu;
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -180,12 +178,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        leading: widget.onMenu == null
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.menu),
-                onPressed: widget.onMenu,
-                tooltip: 'Menú'),
         title: const Text('Balance'),
         actions: [
           IconButton(

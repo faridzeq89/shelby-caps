@@ -5,25 +5,24 @@ import 'package:provider/provider.dart';
 
 import '../../core/ui_kit.dart';
 import '../../data/local/database.dart';
-import '../../services/auth_controller.dart';
 import '../../services/cloud_backup_service.dart';
 import '../auth/sync_conflict_dialog.dart';
 import '../../services/motd_settings.dart';
-import '../../services/quick_menu.dart';
 import '../../services/sale_handoff.dart';
 import '../catalog/catalog_home_screen.dart';
 import '../motd/daily_motd.dart';
 import '../reports/reports_screen.dart';
 import '../sales/sale_screen.dart';
 import '../sales/service_notes_screen.dart';
-import 'app_drawer.dart';
 import 'inicio_screen.dart';
-import 'quick_destinations.dart';
+import 'mas_screen.dart';
+import 'pedidos_hub_screen.dart';
+import 'shell_tabs.dart';
 
-/// Shell principal estilo Treinta: header carbón con **hamburguesa** (menú con
-/// todas las funciones), **bottom-nav** con las 4 más usadas (Inicio · Vender ·
-/// Inventario · Balance) y un IndexedStack que conserva el estado de cada
-/// pestaña (p. ej. el carrito).
+/// Shell principal (modelo A): cinco pestañas fijas —Inicio · Vender ·
+/// Pedidos · Productos · Más— abajo en teléfono y de lado desde
+/// [kSideRailBreakpoint]. Un IndexedStack conserva el estado de cada pestaña
+/// (p. ej. el carrito). Ya no hay menú lateral: lo que vivía ahí está en Más.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -32,14 +31,12 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  final _scaffoldKey = GlobalKey<ScaffoldState>();
   int _index = 0;
 
   final _inicioKey = GlobalKey<InicioScreenState>();
   final _saleKey = GlobalKey<SaleScreenState>();
-  // Época para reconstruir Inventario/Balance al volver (datos frescos).
-  int _invEpoch = 0;
-  int _balEpoch = 0;
+  // Época para reconstruir Productos al volver (datos frescos).
+  int _prodEpoch = 0;
 
   SaleHandoff? _handoff;
 
@@ -113,7 +110,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _onHandoff() {
     if (!mounted || !(_handoff?.hasPending ?? false)) return;
-    _goTab(1);
+    _goTab(ShellTab.vender.index);
   }
 
   @override
@@ -123,42 +120,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _openMenu() => _scaffoldKey.currentState?.openDrawer();
+  void _onSelect(int i) {
+    // Vender es la única pestaña que pregunta primero qué se va a hacer.
+    if (i == ShellTab.vender.index) {
+      _goVender();
+    } else {
+      _goTab(i);
+    }
+  }
 
-  /// Barra de abajo armada con lo que el dueño eligió. Es propia y no un
-  /// `NavigationBar` porque este tiene que aceptar cualquier cantidad de
-  /// botones, esconder las etiquetas de 5 en adelante, y convivir con atajos
-  /// que abren pantallas en vez de cambiar de pestaña (esos nunca se marcan
-  /// como seleccionados).
-  Widget _quickBar() {
+  /// Barra de abajo (teléfono). Propia y no `NavigationBar` de Material para
+  /// dibujar la píldora del seleccionado con los colores del kit y que las
+  /// etiquetas se encojan en vez de cortarse.
+  Widget _bottomBar() {
     final theme = Theme.of(context);
-    final isAdmin = context.watch<AuthController>().isAdmin;
-    final menu = context.watch<QuickMenu>();
-
-    final items = [
-      for (final id in menu.ids)
-        if (destinationById(id) case final d?)
-          if (!d.adminOnly || isAdmin) d,
-    ];
-    if (items.isEmpty) return const SizedBox.shrink();
-
     return Material(
       color: theme.cardColor,
-      elevation: 3,
-      shadowColor: Colors.black.withValues(alpha: 0.08),
       child: SafeArea(
         top: false,
         child: Container(
-          height: menu.showLabels ? 64 : 56,
+          height: 64,
           decoration: BoxDecoration(
             border: Border(top: BorderSide(color: theme.dividerColor)),
           ),
           child: Row(
             children: [
-              for (final d in items)
-                Expanded(
-                    child: _quickButton(
-                        d, menu.showLabels, menu.labelSize)),
+              for (final t in shellTabs)
+                Expanded(child: _tabButton(t)),
             ],
           ),
         ),
@@ -166,61 +154,59 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _quickButton(QuickDestination d, bool showLabel, double labelSize) {
-    final theme = Theme.of(context);
-    // Solo las pestañas se marcan: un atajo no es un lugar donde uno "está".
-    final selected = d.isTab && d.tabIndex == _index;
-    final color = selected ? AppColors.accent : theme.hintColor;
-
+  Widget _tabButton(ShellTabInfo t) {
+    final selected = t.tab.index == _index;
+    final color = selected ? AppColors.onAccent : AppColors.inkMuted;
     return InkWell(
-      onTap: () {
-        if (d.isTab) {
-          // Vender es la única pestaña que pregunta primero qué se va a hacer.
-          if (d.tabIndex == 1) {
-            _goVender();
-          } else {
-            _goTab(d.tabIndex!);
-          }
-        } else {
-          Navigator.of(context)
-              .push(MaterialPageRoute(builder: (_) => d.builder!()));
-        }
-      },
+      onTap: () => _onSelect(t.tab.index),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
             decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.brand.withValues(alpha: 0.18)
-                  : Colors.transparent,
+              color: selected ? AppColors.brand : Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadii.pill),
             ),
-            child: Icon(selected ? d.selectedIcon : d.icon,
+            child: Icon(selected ? t.selectedIcon : t.icon,
                 size: 22, color: color),
           ),
-          if (showLabel) ...[
-            const SizedBox(height: 3),
-            // `scaleDown` en vez de recortar con "…": en una pantalla angosta
-            // "Devoluciones" se encoge un poco pero se sigue leyendo entero,
-            // que es mejor que un "Devolucion…" que no dice nada.
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  d.label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: labelSize,
-                    fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
-                    color: selected ? AppColors.accent : theme.hintColor,
-                  ),
+          const SizedBox(height: 3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                t.label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
+                  color: selected ? AppColors.ink : AppColors.inkMuted,
                 ),
               ),
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Barra lateral (tablet horizontal y PC).
+  Widget _sideRail() {
+    return SafeArea(
+      right: false,
+      child: NavigationRail(
+        selectedIndex: _index,
+        onDestinationSelected: _onSelect,
+        labelType: NavigationRailLabelType.all,
+        destinations: [
+          for (final t in shellTabs)
+            NavigationRailDestination(
+              icon: Icon(t.icon),
+              selectedIcon: Icon(t.selectedIcon),
+              label: Text(t.label),
+            ),
         ],
       ),
     );
@@ -236,7 +222,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _goVender() async {
     final sale = _saleKey.currentState;
     if (sale != null && sale.hasCart) {
-      _goTab(1);
+      _goTab(ShellTab.vender.index);
       return;
     }
     final choice = await showModalBottomSheet<_NuevaVentaChoice>(
@@ -250,40 +236,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           .push(MaterialPageRoute(builder: (_) => const ServiceNotesScreen()));
       return;
     }
-    _goTab(1);
+    _goTab(ShellTab.vender.index);
     _saleKey.currentState?.setQuoteMode(choice == _NuevaVentaChoice.cotizar);
   }
 
   void _goTab(int i) {
     setState(() {
       _index = i;
-      if (i == 0) _inicioKey.currentState?.reload();
-      if (i == 1) _saleKey.currentState?.reloadCatalog();
-      if (i == 2) _invEpoch++;
-      if (i == 3) _balEpoch++;
+      if (i == ShellTab.inicio.index) _inicioKey.currentState?.reload();
+      if (i == ShellTab.vender.index) _saleKey.currentState?.reloadCatalog();
+      if (i == ShellTab.productos.index) _prodEpoch++;
     });
   }
 
+  void _openReports() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const ReportsScreen()));
+
   @override
   Widget build(BuildContext context) {
+    // En el orden de [ShellTab]: el índice de cada pestaña es su posición aquí.
     final pages = <Widget>[
       InicioScreen(
         key: _inicioKey,
-        onMenu: _openMenu,
         onRegistrarVenta: _goVender,
-        onGoBalance: () => _goTab(3),
+        onGoBalance: _openReports,
       ),
-      SaleScreen(key: _saleKey, onMenu: _openMenu),
-      CatalogHomeScreen(key: ValueKey('inv-$_invEpoch'), onMenu: _openMenu),
-      ReportsScreen(key: ValueKey('bal-$_balEpoch'), onMenu: _openMenu),
+      SaleScreen(key: _saleKey),
+      const PedidosHubScreen(),
+      CatalogHomeScreen(key: ValueKey('prod-$_prodEpoch')),
+      const MasScreen(),
     ];
+    final stack = IndexedStack(index: _index, children: pages);
 
-    return Scaffold(
-      key: _scaffoldKey,
-      drawer: AppDrawer(onGoTab: _goTab),
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: _quickBar(),
-    );
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth >= kSideRailBreakpoint) {
+        return Scaffold(
+          body: Row(
+            children: [
+              _sideRail(),
+              const VerticalDivider(width: 1),
+              Expanded(child: stack),
+            ],
+          ),
+        );
+      }
+      return Scaffold(body: stack, bottomNavigationBar: _bottomBar());
+    });
   }
 }
 

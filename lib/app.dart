@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/palette.dart';
 import 'core/theme.dart';
+import 'core/ui_kit.dart';
 import 'data/local/database.dart';
 import 'features/auth/account_login_screen.dart';
 import 'features/auth/change_pin_screen.dart';
@@ -76,13 +78,23 @@ class BoutiquePosApp extends StatelessWidget {
           create: (_) => BusinessCardSettings(db),
         ),
       ],
-      // El tema se reconstruye al cambiar de color: `buildAppTheme()` lee la
-      // paleta ya aplicada, y el `watch` es lo que dispara el repintado.
+      // Dos paletas fijas; la apariencia que eligió el dueño decide cuál. El
+      // `builder` copia la paleta efectiva a `AppColors` para que las pantallas
+      // que lo leen directo sigan el mismo modo que el tema (incluido
+      // "igual que el teléfono", que solo se conoce aquí adentro).
       child: Consumer<PaletteSettings>(
-        builder: (context, _, _) => MaterialApp(
+        builder: (context, settings, _) => MaterialApp(
           title: 'SHELBY CAPS',
           debugShowCheckedModeBanner: false,
-          theme: buildAppTheme(),
+          theme: buildAppTheme(Palette.light),
+          darkTheme: buildAppTheme(Palette.dark),
+          themeMode: settings.themeMode,
+          builder: (context, child) {
+            AppColors.apply(Theme.of(context).brightness == Brightness.dark
+                ? Palette.dark
+                : Palette.light);
+            return child ?? const SizedBox.shrink();
+          },
           home: const _RootGate(),
         ),
       ),

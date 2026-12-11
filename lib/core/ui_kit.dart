@@ -1,4 +1,4 @@
-/// Primitivos visuales de "Sastrería Moderna" (SHELBY CAPS).
+/// Primitivos visuales de SHELBY CAPS (blanco y negro).
 ///
 /// El tema (`buildAppTheme`) estiliza los componentes Material estándar; esto
 /// cubre lo que Material no da: la tarjeta con borde greige, las píldoras de
@@ -12,14 +12,15 @@ import 'package:flutter/material.dart';
 
 import 'palette.dart';
 
-/// Paleta de la marca. Única fuente de verdad: el tema la consume, y las
+/// Colores de la app. Única fuente de verdad: el tema la consume, y las
 /// pantallas que necesiten un color semántico (éxito, atenuado) lo toman de aquí
 /// en vez de escribir el hexadecimal.
 abstract final class AppColors {
-  /// Repinta la paleta con la que eligió el dueño. La llama el arranque y la
-  /// pantalla de Colores; después basta con reconstruir la app.
+  /// Repinta con la paleta efectiva (clara u oscura). La llama el `builder`
+  /// de `MaterialApp` cada vez que cambia el brillo, así las pantallas que
+  /// leen `AppColors` directo siguen el mismo modo que el tema.
   ///
-  /// Son variables globales a propósito: la app tiene **un** tema, y la
+  /// Son variables globales a propósito: la app tiene **un** tema activo, y la
   /// alternativa (pasar la paleta por `context` en 85 lugares) sería más ruido
   /// que beneficio para lo mismo.
   static void apply(Palette p) {
@@ -31,60 +32,63 @@ abstract final class AppColors {
     onBarMuted = p.onBarMuted;
     bg = p.bg;
     surface = p.surface;
+    raised = p.raised;
     border = p.border;
     ink = p.ink;
     inkMuted = p.inkMuted;
     success = p.success;
     danger = p.danger;
+    info = p.info;
   }
 
-  /// Vino tirando a rojo: relleno de las acciones principales. Lleva poco azul
-  /// a propósito — en cuanto el azul sube, el vino se lee rosa.
-  static Color brand = Color(0xFFA81C22);
+  // Valores iniciales = paleta oscura; `apply` los cambia al arrancar.
 
-  /// Rojo claro para **texto e iconos** sobre fondo oscuro. El [brand] relleno
-  /// no alcanza contraste como texto; este sí, sin irse al rosa.
-  static Color accent = Color(0xFFED5147);
+  /// Relleno de las acciones principales (negro en claro, blanco en oscuro).
+  static Color brand = Palette.dark.brand;
 
-  /// Texto sobre el vino relleno.
-  static Color onAccent = Color(0xFFFFFFFF);
+  /// Texto e iconos de acento.
+  static Color accent = Palette.dark.accent;
 
-  /// Barras de app: un escalón más oscuro que el fondo, para anclar la pantalla.
-  static Color bar = Color(0xFF0E0E11);
+  /// Texto sobre el relleno principal.
+  static Color onAccent = Palette.dark.onAccent;
+
+  /// Barras de app.
+  static Color bar = Palette.dark.bar;
 
   /// Texto sobre las barras.
-  static Color onBar = Color(0xFFF2F2F5);
+  static Color onBar = Palette.dark.onBar;
 
   /// Atenuado sobre las barras (subtítulos del header).
-  static Color onBarMuted = Color(0xFF9B9BA6);
+  static Color onBarMuted = Palette.dark.onBarMuted;
 
-  /// Fondo base: gris muy oscuro, casi negro.
-  static Color bg = Color(0xFF121215);
+  /// Fondo base.
+  static Color bg = Palette.dark.bg;
 
-  /// Tarjetas e inputs: un escalón MÁS CLARO que el fondo. En oscuro las
+  /// Tarjetas e inputs. En oscuro es un escalón MÁS CLARO que el fondo: las
   /// sombras no se ven, así que la separación se hace con luz y borde.
-  static Color surface = Color(0xFF1B1B20);
+  static Color surface = Palette.dark.surface;
+
+  /// Botón secundario y píldoras: un escalón sobre la tarjeta.
+  static Color raised = Palette.dark.raised;
 
   /// Borde tenue entre superficies.
-  static Color border = Color(0xFF2B2B33);
+  static Color border = Palette.dark.border;
 
-  /// Texto principal (blanco cálido, no blanco puro: cansa menos).
-  static Color ink = Color(0xFFF4F4F7);
+  /// Texto principal.
+  static Color ink = Palette.dark.ink;
 
   /// Texto secundario. La jerarquía se hace con esto, no con tamaños raros.
-  static Color inkMuted = Color(0xFFA9A9B4);
+  static Color inkMuted = Palette.dark.inkMuted;
 
-  /// Verde: saldos a favor, stock sano, cobros completados. Aclarado respecto
-  /// al tema claro porque un verde oscuro desaparece sobre negro.
-  static Color success = Color(0xFF4FBF87);
+  /// Verde: cobrado, listo, stock sano.
+  static Color success = Palette.dark.success;
 
-  /// Alarma: acciones destructivas y faltantes. Va corrido hacia el **naranja**
-  /// a propósito: con una marca roja, un rojo de error idéntico al de la marca
-  /// deja de avisar nada. Aquí el tono separa "borrar" de "cobrar".
-  ///
-  /// Se usa donde no hay un `ColorScheme` a la mano; si lo hay, prefiere
-  /// `theme.colorScheme.error`.
-  static Color danger = Color(0xFFFF8A3D);
+  /// Rojo: falta, vencido, acciones destructivas. Si hay un `ColorScheme` a
+  /// la mano, `theme.colorScheme.error` es lo mismo.
+  static Color danger = Palette.dark.danger;
+
+  /// Azul: nuevo, información.
+  static Color info = Palette.dark.info;
 }
 
 /// Radios del sistema. `surface` para tarjetas y filas, `control` para campos y

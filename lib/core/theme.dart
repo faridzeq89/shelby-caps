@@ -1,52 +1,52 @@
 import 'package:flutter/material.dart';
 
-import 'ui_kit.dart';
+import 'palette.dart';
 
-/// Sistema visual de SHELBY CAPS (Material 3): **vino sobre gris casi negro**.
-/// Fondo oscuro, texto blanco y gris claro según jerarquía, y el vino solo
-/// donde hay que llevar la vista: acciones, selección y acentos.
+/// Sistema visual de SHELBY CAPS (Material 3): **blanco y negro**, con verde,
+/// rojo y azul solo como señal. Hay dos paletas fijas ([Palette.light] y
+/// [Palette.dark]); `MaterialApp` recibe las dos y el modo de apariencia decide.
 ///
 /// En oscuro las sombras no se ven, así que las tarjetas se separan del fondo
 /// por **luz y borde**: la superficie es un escalón más clara que el fondo.
-///
-/// La paleta vive en [AppColors] (`ui_kit.dart`), que es la única fuente de
-/// verdad: cambiar el vino ahí re-tinta la app entera, tema y primitivos.
-ThemeData buildAppTheme() {
-  final brand = AppColors.brand;
-  final accent = AppColors.accent;
-  final bar = AppColors.bar;
-  final onBar = AppColors.onBar;
-  final onAccent = AppColors.onAccent;
-  final bg = AppColors.bg;
-  final surface = AppColors.surface;
-  final border = AppColors.border;
-  final ink = AppColors.ink;
-  final inkMuted = AppColors.inkMuted;
-  // ¿La paleta que eligió el dueño es oscura? Se deduce midiendo el fondo, no
-  // con una bandera aparte que se pueda desincronizar de los colores.
-  final esOscuro = bg.computeLuminance() < 0.5;
+ThemeData buildAppTheme(Palette p) {
+  final brand = p.brand;
+  final accent = p.accent;
+  final bar = p.bar;
+  final onBar = p.onBar;
+  final onAccent = p.onAccent;
+  final bg = p.bg;
+  final surface = p.surface;
+  final border = p.border;
+  final ink = p.ink;
+  final inkMuted = p.inkMuted;
+  final esOscuro = p.isDark;
 
   // En oscuro la sombra apenas se percibe; en claro una sombra negra al 50 %
   // ensucia todo, así que se suaviza.
-  final shadow = Colors.black.withValues(alpha: esOscuro ? 0.5 : 0.16);
+  final shadow = Colors.black.withValues(alpha: esOscuro ? 0.5 : 0.08);
 
-  // El brillo TIENE que seguir a la paleta. Estaba fijo en `dark`, y con fondo
-  // claro Flutter seguía pintando de blanco todo icono sin color propio: el ⋮
-  // de los menús y el asa de arrastrar desaparecían sobre las tarjetas (lo
-  // reportó el cliente el 20 ago 2026, con el tema en claro).
-  final scheme = ColorScheme.fromSeed(
-    seedColor: brand,
+  // Esquema armado a mano, no con `ColorScheme.fromSeed`: ese inventa tonos
+  // de color para contenedores y tintes, y aquí todo es blanco y negro.
+  final scheme = ColorScheme(
     brightness: esOscuro ? Brightness.dark : Brightness.light,
-  ).copyWith(
     primary: brand,
     onPrimary: onAccent,
+    primaryContainer: p.raised,
+    onPrimaryContainer: ink,
     secondary: accent,
+    onSecondary: onAccent,
+    secondaryContainer: p.raised,
+    onSecondaryContainer: ink,
+    tertiary: p.info,
+    onTertiary: onAccent,
+    error: p.danger,
+    onError: onAccent,
     surface: surface,
     onSurface: ink,
     onSurfaceVariant: inkMuted,
-    error: AppColors.danger,
-    onError: Colors.black,
+    surfaceContainerHighest: p.raised,
     outline: border,
+    outlineVariant: border,
   );
 
   OutlineInputBorder ob(Color c, [double w = 1]) => OutlineInputBorder(
@@ -118,7 +118,7 @@ ThemeData buildAppTheme() {
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
     ),
 
-    // CTA principal: vino con texto blanco.
+    // CTA principal: negro con texto blanco (en oscuro, al revés).
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: brand,
@@ -133,7 +133,7 @@ ThemeData buildAppTheme() {
     // así que sube un escalón de luz en vez de bajarlo.
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFF26262E),
+        backgroundColor: p.raised,
         foregroundColor: ink,
         elevation: 1,
         minimumSize: const Size(0, 54),
@@ -212,8 +212,10 @@ ThemeData buildAppTheme() {
     // tiene que saltar a la vista sin confundirse con una tarjeta.
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: const Color(0xFF2E2E38),
-      contentTextStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+      // Invertido (tinta de fondo, fondo de texto): salta a la vista en los
+      // dos modos sin confundirse con una tarjeta.
+      backgroundColor: ink,
+      contentTextStyle: TextStyle(color: bg, fontWeight: FontWeight.w600),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
 

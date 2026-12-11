@@ -146,7 +146,7 @@ class AppDrawer extends StatelessWidget {
                 onTap: () => push(const CloudBackupScreen())),
             _item(context, Icons.rule, 'Reconciliación',
                 onTap: () => push(const ReconciliationScreen())),
-            _item(context, Icons.palette_outlined, 'Colores',
+            _item(context, Icons.palette_outlined, 'Apariencia',
                 onTap: () => push(const PaletteScreen())),
             _item(context, Icons.dashboard_customize_outlined, 'Menú rápido',
                 onTap: () => push(const QuickMenuScreen())),

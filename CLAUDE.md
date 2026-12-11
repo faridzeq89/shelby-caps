@@ -56,7 +56,8 @@ archivos y en ningún otro lado:
 - `core/ui_kit.dart` — lo que Material no da: `AppColors` (con `info` y `raised`),
   `AppRadii`, `money()`, `SurfaceCard`, `SectionHeader`, `StatusPill`,
   `StatBlock`/`StatCard`, `QuickTile`, `SearchField`, `FilterChipsRow`, `EmptyState`,
-  `AppBarTitle`, `ActionRow`/`ActionGroup` (renglones de opciones de Más y Pedidos).
+  `AppBarTitle`, `ActionRow`/`ActionGroup` (renglones de opciones de Más y Pedidos),
+  `InverseCard` (tarjeta destacada: negra en claro, `raised` en oscuro).
 - `services/palette_settings.dart` — guarda **solo** `theme_mode` (`light|dark|system`).
   Si falta, respeta el `theme_dark` viejo. `theme_seed`/`theme_dark` **no se borran**:
   el respaldo `respaldo-2026-12-11-antes-rediseno-a` los sigue leyendo.
@@ -1137,6 +1138,25 @@ así que una tablet puede regresar a ese build sin perder nada.
   anterior), así que no se vio pintado.
 - Siguen: Parte 3 Inicio (Por atender + Accesos), 4 Pedidos, 5 Productos, 6 Vender/Cobro,
   7 Tienda web. Una o dos por sesión.
+
+## Rediseño modelo A — parte 3: Inicio (2026-12-11, rama `feat/rediseno-a-p3`)
+Sin cambio de esquema. `features/home/inicio_screen.dart`:
+- Saludo por nombre + **tarjeta destacada** (`InverseCard`) con Ventas de hoy,
+  balance, gastos, "Ver balance" y **Nueva venta**.
+- **Por atender** (`features/home/por_atender.dart`, regla pura y probada): apartados
+  vencidos (rojo, "Urgente"), recolecciones nuevas (azul, "Nuevo"), apartados por
+  vencer (≤ 2 días), notas de servicio **sin cobrar** y productos con poco stock.
+  Cada aviso abre su pantalla. Vacío = "Todo al día".
+  - "Notas listas" del diseño se volvió "sin cobrar": no hay estado "lista" sin
+    tocar el esquema.
+  - Las recolecciones (Supabase) se piden **aparte** con timeout: sin internet el
+    resto de Inicio no espera y el aviso simplemente no sale.
+- **Accesos** = el viejo Menú rápido (`QuickMenu`), editable con "Editar"
+  (`quick_menu_screen.dart`, ahora "Accesos de Inicio"). De fábrica: Vender,
+  Cotizar, Clientes, Balance. `accesosVisibles()` ignora ids viejos (como
+  `inicio`) y los de dueño para un cajero. `QuickDestination.tab` (un `ShellTab`)
+  reemplaza a `tabIndex`; Balance ya abre Reportes encima; se agregaron
+  Recolecciones y Notas. **No renombrar ids**: son lo guardado en la base.
 
 ## Orden mínimo para operar
 Fases 1 → 2 → 3 → 4 → 5 dan una tienda vendiendo con corte de caja. La 6 y 7 se piden la

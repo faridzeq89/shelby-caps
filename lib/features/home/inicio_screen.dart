@@ -168,11 +168,15 @@ class InicioScreenState extends State<InicioScreen> {
                 const SizedBox(height: 22),
                 SectionHeader(
                   'Accesos',
-                  action: TextButton.icon(
-                    onPressed: () => _push(const QuickMenuScreen()),
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Editar'),
-                  ),
+                  // Los accesos son uno para todo el equipo: los acomoda el
+                  // dueño (antes Menú rápido estaba solo en su menú).
+                  action: !auth.isAdmin
+                      ? null
+                      : TextButton.icon(
+                          onPressed: () => _push(const QuickMenuScreen()),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Editar'),
+                        ),
                 ),
                 _accesos(context, auth),
                 const SizedBox(height: 22),
@@ -235,9 +239,6 @@ class InicioScreenState extends State<InicioScreen> {
               ),
               TextButton(
                 onPressed: widget.onGoBalance,
-                style: TextButton.styleFrom(
-                  foregroundColor: DefaultTextStyle.of(context).style.color,
-                ),
                 child: const Text('Ver balance'),
               ),
             ],
@@ -268,6 +269,11 @@ class InicioScreenState extends State<InicioScreen> {
     return FutureBuilder<PorAtenderConteos>(
       future: _pendientes,
       builder: (context, snap) {
+        if (snap.hasError) {
+          return const SurfaceCard(
+            child: Text('No se pudieron revisar los pendientes.'),
+          );
+        }
         final local = snap.data;
         if (local == null) {
           return const SurfaceCard(child: Text('Revisando pendientes…'));

@@ -201,6 +201,9 @@ class InverseCard extends StatelessWidget {
               ),
             ),
           ),
+          textButtonTheme: TextButtonThemeData(
+            style: TextButton.styleFrom(foregroundColor: texto),
+          ),
           dividerColor: texto.withValues(alpha: 0.18),
         ),
         child: IconTheme(

@@ -52,6 +52,15 @@ class _QuickMenuScreenState extends State<QuickMenuScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (!_isAdmin) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Accesos de Inicio')),
+        body: const EmptyState(
+          icon: Icons.lock_outline,
+          title: 'Solo el dueño acomoda los accesos',
+        ),
+      );
+    }
     final disponibles = quickDestinations
         .where((d) => (!d.adminOnly || _isAdmin) && !_selected.contains(d.id))
         .toList();

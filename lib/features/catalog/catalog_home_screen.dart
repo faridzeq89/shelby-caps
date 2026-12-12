@@ -13,7 +13,10 @@ import '../../data/repositories/catalog_repository.dart';
 import '../../services/auth_controller.dart';
 import '../../services/catalog_sync_service.dart';
 import '../../services/image_service.dart';
-import '../inventory/inventory_home_screen.dart';
+import '../../data/repositories/inventory_repository.dart';
+import '../inventory/adjust_stock_screen.dart';
+import '../inventory/receive_stock_screen.dart';
+import '../inventory/stock_count_screen.dart';
 import 'categories_screen.dart';
 import 'import_screen.dart';
 import 'product_editor_screen.dart';
@@ -28,7 +31,11 @@ class CatalogHomeScreen extends StatefulWidget {
 
 class _CatalogData {
   _CatalogData(this.products, this.categoryNames, this.variantCounts, this.stock,
-      this.chipCategories, this.searchIndex);
+      this.chipCategories, this.searchIndex, this.lowStock);
+
+  /// Productos con al menos una variante en o bajo su punto de reorden (la
+  /// misma regla que la pantalla de Stock bajo).
+  final Set<int> lowStock;
   final List<Product> products;
 
   /// Texto normalizado por producto para el buscador (nombre, marca, SKU...).
@@ -51,9 +58,43 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
 
   String _query = '';
   int? _categoryFilter; // null = todas
+  bool _soloPocoStock = false;
   int? _locationId; // sucursal donde entra la existencia inicial
 
   Profile get _actor => context.read<AuthController>().currentUser!;
+
+  bool get _canManage => Permissions.canManageInventory(_actor.role);
+
+  Future<void> _openAndReload(Widget screen) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => screen));
+    _reload();
+  }
+
+  /// Recibir · Ajustar · Contar, a la vista. Un cajero las ve pero no las usa
+  /// (igual que en el panel de Inventario de antes).
+  Widget _operaciones() {
+    Widget boton(String t, IconData i, Widget pantalla) => Expanded(
+          child: OutlinedButton.icon(
+            onPressed: _canManage ? () => _openAndReload(pantalla) : null,
+            icon: Icon(i, size: 18),
+            label: Text(t),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Row(
+        children: [
+          boton('Recibir', Icons.move_to_inbox_outlined,
+              const ReceiveStockScreen()),
+          const SizedBox(width: 8),
+          boton('Ajustar', Icons.tune, const AdjustStockScreen()),
+          const SizedBox(width: 8),
+          boton('Contar', Icons.fact_check_outlined, const StockCountScreen()),
+        ],
+      ),
+    );
+  }
 
   Future<_CatalogData> _load() async {
     final db = context.read<AppDatabase>();
@@ -71,7 +112,11 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
     }
     final stock = await _repo.stockByProduct();
     final index = await _repo.productSearchIndex();
-    return _CatalogData(products, categories, counts, stock, chips, index);
+    final low = {
+      for (final i in await InventoryRepository(db).lowStockVariants())
+        i.product.id,
+    };
+    return _CatalogData(products, categories, counts, stock, chips, index, low);
   }
 
   void _reload() {
@@ -211,7 +256,7 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
     _reload();
   }
 
-  Widget _categoryChips(List<Category> categories) {
+  Widget _categoryChips(List<Category> categories, int pocoStock) {
     return SizedBox(
       height: 44,
       child: ListView(
@@ -222,8 +267,19 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
               label: const Text('Todo'),
-              selected: _categoryFilter == null,
-              onSelected: (_) => setState(() => _categoryFilter = null),
+              selected: _categoryFilter == null && !_soloPocoStock,
+              onSelected: (_) => setState(() {
+                _categoryFilter = null;
+                _soloPocoStock = false;
+              }),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text('Poco stock ($pocoStock)'),
+              selected: _soloPocoStock,
+              onSelected: (on) => setState(() => _soloPocoStock = on),
             ),
           ),
           for (final c in categories)
@@ -232,7 +288,8 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
               child: ChoiceChip(
                 label: Text(c.name),
                 selected: _categoryFilter == c.id,
-                onSelected: (_) => setState(() => _categoryFilter = c.id),
+                onSelected: (_) => setState(() => _categoryFilter =
+                    _categoryFilter == c.id ? null : c.id),
               ),
             ),
         ],
@@ -246,46 +303,33 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
       appBar: AppBar(
         title: const Text('Productos'),
         actions: [
-          IconButton(
-            tooltip: 'Compartir la tienda en línea',
-            icon: const Icon(Icons.share_outlined),
-            onPressed: _share,
-          ),
-          if (Permissions.canEditPrices(_actor.role))
-            IconButton(
-              tooltip: 'Umbral de mayoreo',
-              icon: const Icon(Icons.bolt),
-              onPressed: _editWholesaleThreshold,
-            ),
-          IconButton(
-            tooltip: 'Operaciones (recepción, ajustes, conteo)',
-            icon: const Icon(Icons.tune),
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const InventoryHomeScreen(),
-              ));
-              _reload();
+          PopupMenuButton<String>(
+            tooltip: 'Más opciones',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (v) {
+              switch (v) {
+                case 'compartir':
+                  _share();
+                case 'mayoreo':
+                  _editWholesaleThreshold();
+                case 'importar':
+                  _openAndReload(const ImportScreen());
+                case 'categorias':
+                  _openAndReload(const CategoriesScreen());
+              }
             },
-          ),
-          IconButton(
-            tooltip: 'Importar desde CSV/Excel',
-            icon: const Icon(Icons.upload_file),
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const ImportScreen(),
-              ));
-              _reload();
-            },
-          ),
-          IconButton(
-            tooltip: 'Categorías',
-            icon: const Icon(Icons.sell_outlined),
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => const CategoriesScreen(),
-              ));
-              _reload();
-            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                  value: 'categorias', child: Text('Categorías')),
+              const PopupMenuItem(
+                  value: 'importar', child: Text('Importar desde CSV/Excel')),
+              if (Permissions.canEditPrices(_actor.role))
+                const PopupMenuItem(
+                    value: 'mayoreo', child: Text('Umbral de mayoreo')),
+              const PopupMenuItem(
+                  value: 'compartir',
+                  child: Text('Compartir la tienda en línea')),
+            ],
           ),
         ],
       ),
@@ -302,15 +346,18 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
           }
           final data = snap.data!;
           if (data.products.isEmpty) {
-            return const Center(
-              child: Text('Sin productos todavía.\nToca "Nuevo producto".',
-                  textAlign: TextAlign.center),
+            return const EmptyState(
+              icon: Icons.checkroom,
+              title: 'Sin productos todavía',
+              hint: 'Toca "Nuevo producto" o importa tu inventario desde el '
+                  'menú ⋮.',
             );
           }
           final products = data.products.where((p) {
             if (_categoryFilter != null && p.categoryId != _categoryFilter) {
               return false;
             }
+            if (_soloPocoStock && !data.lowStock.contains(p.id)) return false;
             return matchesSearch(_query,
                 data.searchIndex[p.id] ?? normalizeSearch(p.name));
           }).toList();
@@ -326,7 +373,8 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
                   ),
                 ),
               ),
-              _categoryChips(data.chipCategories),
+              _operaciones(),
+              _categoryChips(data.chipCategories, data.lowStock.length),
               const SizedBox(height: 4),
               Expanded(
                 child: products.isEmpty
@@ -347,6 +395,7 @@ class _CatalogHomeScreenState extends State<CatalogHomeScreen> {
                             category: data.categoryNames[p.categoryId] ?? '—',
                             variantCount: data.variantCounts[p.id] ?? 0,
                             stock: data.stock[p.id] ?? 0,
+                            low: data.lowStock.contains(p.id),
                             onTap: () => _openProduct(p.id),
                           );
                         },
@@ -368,8 +417,10 @@ class _CatalogRow extends StatelessWidget {
     required this.category,
     required this.variantCount,
     required this.stock,
+    required this.low,
     required this.onTap,
   });
+  final bool low;
   final Product product;
   final String category;
   final int variantCount;
@@ -380,8 +431,7 @@ class _CatalogRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final provider = productImageProvider(product.imagePath);
-    final low = stock <= 3;
-    final stockColor = low ? theme.colorScheme.error : AppColors.success;
+    final stockColor = low ? AppColors.danger : AppColors.success;
 
     return SurfaceCard(
       onTap: onTap,

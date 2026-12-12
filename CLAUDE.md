@@ -1177,6 +1177,20 @@ de conteo, filtro y orden; urgente → nuevo → más reciente).
 - Las recolecciones se piden aparte (timeout 8 s): sin internet la lista sale sin
   ellas. La pestaña recarga al volver a ella y al regresar de un detalle.
 
+## Rediseño modelo A — parte 5: Productos (2026-12-11, rama `feat/rediseno-a-p5`)
+Sin cambio de esquema. `features/catalog/catalog_home_screen.dart` junta catálogo
+e inventario:
+- Arriba **Recibir · Ajustar · Contar** (botones; un cajero los ve deshabilitados,
+  como en el panel de Inventario de antes).
+- Chip **Poco stock (n)** junto a las categorías: usa la **misma regla** que la
+  pantalla de Stock bajo (`lowStockVariants`, punto de reorden por variante), no el
+  viejo "≤ 3" fijo; la píldora roja de cada producto también.
+- Categorías, Importar, Umbral de mayoreo y Compartir la tienda pasan al menú ⋮.
+- **Etiquetas** se siguen imprimiendo desde la ficha de cada producto: no hay
+  pantalla de etiquetas en lote y hacerla no entraba en esta parte.
+- `InventoryHomeScreen` sigue viva (la abre la barra de Vender), pero ya no es
+  un botón de Productos.
+
 ## Orden mínimo para operar
 Fases 1 → 2 → 3 → 4 → 5 dan una tienda vendiendo con corte de caja. La 6 y 7 se piden la
 primera semana. La 8 (respaldo robusto) es la red de seguridad.

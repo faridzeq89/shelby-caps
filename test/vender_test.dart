@@ -1,5 +1,7 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pos_boutique/app.dart';
@@ -94,5 +96,82 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nuevo apartado'), findsOneWidget);
     expect(find.textContaining('Gorra roja'), findsWidgets);
+  });
+
+  Future<int> productoEnCarrito(WidgetTester tester, Size size,
+      {bool servicio = false}) async {
+    final actor = await (db.select(db.profiles)).getSingle();
+    final repo = CatalogRepository(db);
+    final loc =
+        await db.into(db.locations).insert(LocationsCompanion.insert(name: 'P'));
+    final cat = await repo.createCategory(actor, 'Gorras');
+    final id = await repo.createSimpleProduct(actor,
+        name: 'Gorra roja',
+        categoryId: cat,
+        basePriceCents: 30000,
+        initialStock: 5,
+        locationId: loc);
+    if (servicio) {
+      await (db.update(db.products)..where((p) => p.id.equals(id)))
+          .write(const ProductsCompanion(esServicio: Value(true)));
+    }
+    await abrirVender(tester, size: size);
+    await tester.tap(find.text('Gorra roja').first);
+    await tester.pumpAndSettle();
+    if (find.text('Elegir').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Elegir'));
+      await tester.pumpAndSettle();
+    }
+    return id;
+  }
+
+  /// ¿Algún renglón que contiene [boton] se desborda? Solo mira los renglones
+  /// de los botones del carrito (el renglón de cada pieza tiene su propio
+  /// desborde con la fuente de pruebas, anterior a este cambio).
+  bool botonesDesbordan(WidgetTester tester, String boton) {
+    RenderObject? ro = tester.renderObject(find.text(boton).last);
+    while (ro != null) {
+      if (ro is RenderFlex && ro.direction == Axis.horizontal && ro.hasSize) {
+        var sum = 0.0;
+        ro.visitChildren((c) {
+          if (c is RenderBox && c.hasSize) sum += c.size.width;
+        });
+        if (sum > ro.size.width + 1) return true;
+      }
+      ro = ro.parent;
+    }
+    return false;
+  }
+
+  testWidgets('un servicio no se aparta (no tiene inventario que reservar)',
+      (tester) async {
+    await productoEnCarrito(tester, const Size(1300, 900), servicio: true);
+    await tester.tap(find.text('Apartar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nuevo apartado'), findsNothing);
+    expect(find.textContaining('servicio'), findsWidgets);
+  });
+
+  for (final w in [900.0, 1000.0, 1280.0]) {
+    testWidgets('tablet de ${w.toInt()} px: los botones del carrito caben',
+        (tester) async {
+      await productoEnCarrito(tester, Size(w, 800));
+      tester.takeException(); // el del renglón de la pieza (anterior)
+      for (final b in ['Cotizar', 'Apartar', 'Cobrar']) {
+        expect(botonesDesbordan(tester, b), isFalse, reason: b);
+      }
+    });
+  }
+
+  testWidgets('teléfono de 360 px: la hoja del carrito no recorta Cobrar',
+      (tester) async {
+    await productoEnCarrito(tester, const Size(360, 780));
+    tester.takeException();
+    await tester.tap(find.textContaining('Ver carrito'));
+    await tester.pumpAndSettle();
+    tester.takeException();
+    for (final b in ['Cotizar', 'Apartar', 'Cobrar']) {
+      expect(botonesDesbordan(tester, b), isFalse, reason: b);
+    }
   });
 }

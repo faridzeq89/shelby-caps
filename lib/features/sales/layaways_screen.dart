@@ -229,6 +229,8 @@ class _NewLayawayScreenState extends State<NewLayawayScreen> {
     for (final i in widget.initialItems) {
       _items.add(_Item(i.product, i.variant, i.unitPriceCents, i.qty));
     }
+    // Igual que al agregar una pieza a mano: el anticipo arranca en el mínimo.
+    if (_items.isNotEmpty) _deposit.text = (_required / 100).toStringAsFixed(2);
   }
 
   Profile get _user => context.read<AuthController>().currentUser!;

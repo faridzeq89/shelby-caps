@@ -441,6 +441,8 @@ class SaleScreenState extends State<SaleScreen> {
         ..addAll(loaded);
       _customer = cust;
       _originQuoteId = q.id;
+      // Se pasó a venta: el botón grande vuelve a ser Cobrar.
+      _quoteMode = false;
       _reprice();
     });
     _toast('Cotización ${q.folio} cargada al carrito');
@@ -1105,14 +1107,17 @@ class SaleScreenState extends State<SaleScreen> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
+                            Flexible(
+                              child: Text(
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
                               _itemCount == 0
                                   ? 'Ver carrito'
                                   : 'Ver carrito ($_itemCount)',
                               style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.inkMuted),
-                            ),
+                            )),
                             Icon(Icons.expand_less,
                                 size: 18, color: AppColors.inkMuted),
                           ],
@@ -1177,49 +1182,14 @@ class SaleScreenState extends State<SaleScreen> {
                             color: Theme.of(context).dividerColor)),
                   ),
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                  child: Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: StatBlock(
-                            label: 'Total', value: money(_total), size: 22),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: _lines.isEmpty
-                                ? null
-                                : () {
-                                    Navigator.of(sheetCtx).pop();
-                                    _saveQuote();
-                                  },
-                            icon: const Icon(Icons.request_quote_outlined),
-                            label: const Text('Cotizar'),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            onPressed: _lines.isEmpty
-                                ? null
-                                : () {
-                                    Navigator.of(sheetCtx).pop();
-                                    _apartar();
-                                  },
-                            icon: const Icon(Icons.bookmark_add_outlined),
-                            label: const Text('Apartar'),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.icon(
-                            onPressed: _lines.isEmpty
-                                ? null
-                                : () {
-                                    Navigator.of(sheetCtx).pop();
-                                    _checkout();
-                                  },
-                            icon: const Icon(Icons.point_of_sale),
-                            label: const Text('Cobrar'),
-                          ),
-                        ],
-                      ),
+                      StatBlock(label: 'Total', value: money(_total), size: 22),
+                      const SizedBox(height: 10),
+                      _checkoutButtons(
+                          antes: () => Navigator.of(sheetCtx).pop()),
                     ],
                   ),
                 ),
@@ -1376,6 +1346,19 @@ class SaleScreenState extends State<SaleScreen> {
   /// vacía solo si el apartado se guardó.
   Future<void> _apartar() async {
     if (_lines.isEmpty) return;
+    // Un servicio no tiene existencia que reservar, y el apartado no maneja
+    // descuentos: mandarlos haría mover inventario o cobrar de más.
+    String? motivo;
+    if (_lines.any((l) => l.product.esServicio)) {
+      motivo = 'Un servicio no se aparta: cóbralo aparte o quítalo del carrito.';
+    } else if (_lines.any((l) => l.lineDiscountCents > 0)) {
+      motivo = 'El apartado no lleva descuentos por pieza: quítalos para apartar.';
+    }
+    if (motivo != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(motivo)));
+      return;
+    }
     if (_locationId == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Falta la sucursal: no se puede apartar todavía.')));
@@ -1395,15 +1378,50 @@ class SaleScreenState extends State<SaleScreen> {
       _lines.clear();
       _customer = null;
       _quoteMode = false;
+      _originQuoteId = null;
     });
     _refreshLowStock();
+    _loadCatalog();
   }
 
-  Widget _apartarButton() => OutlinedButton.icon(
-        onPressed: _lines.isEmpty ? null : _apartar,
-        icon: const Icon(Icons.bookmark_add_outlined),
-        label: const Text('Apartar'),
-      );
+  /// Los tres botones del carrito: los secundarios en un renglón y el del
+  /// modo, grande, debajo. En un solo renglón no caben en el panel de tablet
+  /// (40 %) ni en un teléfono de 360 px. [antes] corre primero (cerrar la hoja).
+  Widget _checkoutButtons({VoidCallback? antes}) {
+    VoidCallback? envolver(VoidCallback f) => _lines.isEmpty
+        ? null
+        : () {
+            antes?.call();
+            f();
+          };
+    Widget sec(String t, IconData i, VoidCallback f) => Expanded(
+          child: OutlinedButton.icon(
+            onPressed: envolver(f),
+            icon: Icon(i, size: 18),
+            label: FittedBox(fit: BoxFit.scaleDown, child: Text(t)),
+          ),
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          _quoteMode
+              ? sec('Cobrar', Icons.point_of_sale, _checkout)
+              : sec('Cotizar', Icons.request_quote_outlined, _saveQuote),
+          const SizedBox(width: 8),
+          sec('Apartar', Icons.bookmark_add_outlined, _apartar),
+        ]),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: envolver(_quoteMode ? _saveQuote : _checkout),
+          icon: Icon(
+              _quoteMode ? Icons.request_quote_outlined : Icons.point_of_sale),
+          label: Text(_quoteMode ? 'Cotizar' : 'Cobrar'),
+        ),
+      ],
+    );
+  }
 
   Widget _cotizarButton({required bool primary}) {
     final onPressed = _lines.isEmpty ? null : _saveQuote;
@@ -1468,22 +1486,7 @@ class SaleScreenState extends State<SaleScreen> {
               // Lo elegido en "Nueva venta" decide cuál es el botón grande; el
               // otro se queda al lado y nunca desaparece, para poder cambiar
               // de opinión con el carrito ya armado.
-              Row(
-                children: [
-                  Expanded(
-                      child: _quoteMode
-                          ? _cobrarButton(primary: false)
-                          : _cotizarButton(primary: false)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _apartarButton()),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      flex: 2,
-                      child: _quoteMode
-                          ? _cotizarButton(primary: true)
-                          : _cobrarButton(primary: true)),
-                ],
-              ),
+              _checkoutButtons(),
             ],
           ],
         ),

@@ -13,10 +13,51 @@
   --muted: #6b6b6b;
   --line: #e7e7e7;
   --bg: #fff;
+  /* Superficies y señales. Los valores son los de siempre: la tarjeta y la
+   * recolección heredan esta hoja y se ven igual. Solo la tienda (body.store)
+   * cambia a blanco y negro y sigue al teléfono en claro u oscuro. */
+  --surface: #fff;
+  --surface-2: #fafafa;
+  --fill: #f2f2f2;
+  --line-strong: #cfcfcf;
+  --inverse: #000;
+  --on-inverse: #fff;
+  --on-ink: #fff;
+  --success: #14a44d;
+  --success-bg: #dff3e6;
+  --success-ink: #1c6b3f;
+  --danger: #c0111f;
   --radius: 8px;
   --topbar-h: 56px;
   /* Silueta de gorra para el logo, embebida: sin archivos ni peticiones. */
   --cap-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 4c-4 0-7 2.9-7 6.6V13h11.2c.4 0 .8.1 1.1.3l3.4 1.6c.5.2.4 1-.2 1.1-1 .2-2.4.4-3.8.4H4.6c-.9 0-1.6-.7-1.6-1.6v-3.4C3 6.2 7 3 12 3s0 1 0 1z"/></svg>');
+}
+
+/* Modelo A: la tienda en blanco y negro; el verde y el rojo solo como señal. */
+body.store { --accent: var(--ink); --on-accent: var(--bg); }
+
+@media (prefers-color-scheme: dark) {
+  body.store {
+    color-scheme: dark;
+    --ink: #f4f4f5;
+    --muted: #a1a1aa;
+    --line: #2e2e33;
+    --line-strong: #52525b;
+    --bg: #0b0b0c;
+    --surface: #18181b;
+    --surface-2: #141416;
+    --fill: #232327;
+    --inverse: #f4f4f5;
+    --on-inverse: #0b0b0c;
+    --on-ink: #0b0b0c;
+    --success: #4ade80;
+    --success-bg: #12301f;
+    --success-ink: #86efac;
+    --danger: #f87171;
+  }
+  /* El logo es negro: en oscuro se invierte y se regresa el tono, así el
+   * negro pasa a blanco y el rojo sigue rojo. */
+  body.store .brand-img { filter: invert(1) hue-rotate(180deg); }
 }
 
 * { box-sizing: border-box; }
@@ -60,9 +101,9 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .search input {
   width: 100%; height: 38px; padding: 0 12px 0 34px;
   border: 1px solid var(--line); border-radius: var(--radius);
-  background: #fafafa; font: inherit; color: inherit; outline: none;
+  background: var(--surface-2); font: inherit; color: inherit; outline: none;
 }
-.search input:focus { border-color: var(--ink); background: #fff; }
+.search input:focus { border-color: var(--ink); background: var(--surface); }
 
 .cart-btn { position: relative; background: none; border: 0; padding: 6px; display: grid; place-items: center; }
 .cart-count {
@@ -73,26 +114,26 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 }
 
 /* ---------- Barra de la tienda ---------- */
-.shopbar { border-bottom: 1px solid var(--line); background: #fafafa; }
+.shopbar { border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .shopbar-in { max-width: 1180px; margin: 0 auto; padding: 8px 14px; }
 .shopbar p { margin: 0; font-size: 12.5px; color: var(--muted); }
 .hours { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); }
 .badge {
   font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px;
-  background: #eee; color: var(--muted);
+  background: var(--fill); color: var(--muted);
 }
-.badge.open { background: #dff3e6; color: #1c6b3f; }
+.badge.open { background: var(--success-bg); color: var(--success-ink); }
 .addr { margin-top: 2px; }
 
 /* ---------- Tira de anuncios (ticker) ---------- */
 .ticker {
   display: flex; align-items: center; gap: 4px;
-  border-bottom: 0; background: #000;
+  border-bottom: 0; background: var(--inverse);
 }
 .tk-view { flex: 1 1 auto; overflow: hidden; text-align: center; padding: 9px 4px; }
 .tk-item {
   display: inline-flex; align-items: center; gap: 8px;
-  font-size: 13px; font-weight: 700; color: #fff;
+  font-size: 13px; font-weight: 700; color: var(--on-inverse);
   transition: opacity .22s ease; max-width: 100%;
 }
 .tk-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -100,7 +141,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .tk-item img { height: 20px; width: auto; max-width: 90px; object-fit: contain; vertical-align: middle; }
 .tk-arrow {
   flex: 0 0 auto; width: 34px; height: 34px; border: 0; background: none;
-  color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  color: var(--on-inverse); display: flex; align-items: center; justify-content: center; cursor: pointer;
 }
 .tk-arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -108,7 +149,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .cover { margin: 0; max-width: 1180px; margin: 0 auto; padding: 12px 14px 0; }
 .cover img {
   width: 100%; border-radius: 12px; display: block;
-  aspect-ratio: 1200 / 420; object-fit: cover; background: #eee;
+  aspect-ratio: 1200 / 420; object-fit: cover; background: var(--fill);
 }
 
 /* ---------- Banners que rotan ---------- */
@@ -124,7 +165,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 }
 .btrack img {
   width: 100%; display: block; aspect-ratio: 900 / 360; object-fit: cover;
-  background: #eee;
+  background: var(--fill);
 }
 .banners .dots { padding: 8px 0 0; }
 
@@ -134,8 +175,42 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
   padding: 12px 14px 4px; max-width: 1180px; margin: 0 auto;
 }
 .chips::-webkit-scrollbar { display: none; }
+/* Las categorías se quedan pegadas bajo la barra superior al bajar. */
+body.store .chips {
+  position: sticky; top: calc(var(--topbar-h) + env(safe-area-inset-top));
+  z-index: 20; background: var(--bg); padding-bottom: 8px;
+}
+
+/* Tarjeta destacada "Limpieza a domicilio". */
+.feature {
+  display: flex; align-items: center; gap: 12px;
+  max-width: 1152px; margin: 12px auto 0; padding: 14px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--ink); text-decoration: none;
+}
+@media (max-width: 1180px) { .feature { margin-left: 14px; margin-right: 14px; } }
+.feature-icon {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--inverse); color: var(--on-inverse);
+}
+.feature-text { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.feature-text b { font-size: 15px; }
+.feature-text small { color: var(--muted); font-size: 13px; }
+.feature-go { color: var(--muted); }
+
+/* Barra fija "Ver mi pedido". */
+.orderbar {
+  position: fixed; left: 12px; right: 12px; z-index: 40;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: 560px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 18px; border: 0; border-radius: 999px;
+  background: var(--inverse); color: var(--on-inverse);
+  font-weight: 800; font-size: 15px; box-shadow: 0 6px 20px rgba(0,0,0,.25);
+}
+body.has-orderbar .foot { padding-bottom: 90px; }
 .chip {
-  flex: 0 0 auto; border: 1px solid var(--line); background: #fff;
+  flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface);
   border-radius: var(--radius); padding: 7px 14px; font-size: 13.5px; font-weight: 600;
   white-space: nowrap;
 }
@@ -150,10 +225,10 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .sort select {
   width: 100%; max-width: 220px; height: 36px; padding: 0 10px;
   border: 1px solid var(--line); border-radius: var(--radius);
-  background: #fff; font: inherit; color: inherit;
+  background: var(--surface); font: inherit; color: inherit;
 }
 .views { display: flex; gap: 4px; }
-.view { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 7px; color: var(--muted); }
+.view { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 7px; color: var(--muted); }
 .view.on { color: var(--ink); border-color: var(--ink); }
 .view svg { fill: currentColor; stroke: none; width: 18px; height: 18px; }
 
@@ -167,7 +242,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 
 .card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .card .thumb {
-  width: 100%; aspect-ratio: 1 / 1; background: #f2f2f2; border-radius: var(--radius);
+  width: 100%; aspect-ratio: 1 / 1; background: var(--fill); border-radius: var(--radius);
   overflow: hidden; position: relative;
 }
 .card .thumb img { width: 100%; height: 100%; object-fit: cover; }
@@ -179,7 +254,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 .card .price { margin: 0; font-size: 16px; font-weight: 800; }
 .card .out { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); }
 .card .addmini {
-  margin-top: auto; height: 34px; border: 1px solid var(--ink); background: #fff;
+  margin-top: auto; height: 34px; border: 1px solid var(--ink); background: var(--surface);
   border-radius: var(--radius); font-size: 13.5px; font-weight: 800;
 }
 .card .addmini:active { background: var(--accent); border-color: var(--accent); }
@@ -192,13 +267,13 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 .card .price .was { font-size: 13.5px; margin-right: 4px; }
 .offer-badge {
   position: absolute; top: 8px; right: 8px; z-index: 2;
-  background: var(--accent); color: #fff; font-weight: 800; font-size: 12px;
+  background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 12px;
   padding: 2px 8px; border-radius: 999px;
 }
 .cardacts { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
 .cbtn {
   width: 100%; min-height: 38px; border: 0; border-radius: var(--radius);
-  background: #000; color: #fff; font-weight: 800; font-size: 13.5px; cursor: pointer;
+  background: var(--inverse); color: var(--on-inverse); font-weight: 800; font-size: 13.5px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px;
 }
 .cbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
@@ -207,14 +282,14 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 /* Stepper − N + para subir/bajar cantidad (vitrina y carrito) */
 .qstep {
   display: flex; align-items: center; height: 34px; overflow: hidden;
-  border: 1px solid var(--ink); border-radius: var(--radius); background: #fff;
+  border: 1px solid var(--ink); border-radius: var(--radius); background: var(--surface);
 }
 .qstep button {
-  width: 40px; height: 100%; border: 0; background: #fff; cursor: pointer;
+  width: 40px; height: 100%; border: 0; background: var(--surface); cursor: pointer;
   font-size: 20px; font-weight: 800; line-height: 1; color: var(--ink);
 }
 .qstep button:active { background: var(--accent); color: var(--on-accent); }
-.qstep button:disabled { opacity: .3; cursor: default; background: #fff; color: var(--ink); }
+.qstep button:disabled { opacity: .3; cursor: default; background: var(--surface); color: var(--ink); }
 .qstep .n { flex: 1 1 auto; text-align: center; font-weight: 800; font-size: 14px; min-width: 30px; }
 .card .qstep { margin-top: auto; }        /* alinea abajo como el botón */
 .qstep.sm { width: 116px; height: 30px; margin-top: 7px; }
@@ -232,7 +307,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 /* ---------- Hojas (ficha y carrito) ---------- */
 .sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35); display: grid; }
 .sheet-card {
-  background: #fff; display: flex; flex-direction: column;
+  background: var(--surface); display: flex; flex-direction: column;
   width: 100%; max-width: 560px; margin: auto auto 0; max-height: 100dvh;
   border-radius: 16px 16px 0 0; overflow: hidden;
 }
@@ -245,27 +320,27 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 .icon { background: none; border: 0; padding: 8px; display: grid; place-items: center; border-radius: var(--radius); }
 .sheet-body { overflow: auto; flex: 1 1 auto; }
 
-.gallery { position: relative; background: #f2f2f2; }
+.gallery { position: relative; background: var(--fill); }
 .strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .strip::-webkit-scrollbar { display: none; }
 .strip img { flex: 0 0 100%; aspect-ratio: 1 / 1; object-fit: cover; scroll-snap-align: center; }
 .dots { display: flex; gap: 6px; justify-content: center; padding: 8px; }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: #cfcfcf; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
 .dot.on { background: var(--ink); }
 
 .dinfo { padding: 14px; }
 .ddesc { margin: 0 0 8px; color: var(--muted); font-size: 14px; line-height: 1.4; }
 .dprice { margin: 0; font-size: 26px; font-weight: 800; }
-.tiers { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: #1c6b3f; background: #dff3e6; padding: 8px 10px; border-radius: var(--radius); }
+.tiers { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--success-ink); background: var(--success-bg); padding: 8px 10px; border-radius: var(--radius); }
 .variants { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.vbtn { border: 1px solid var(--line); background: #fff; border-radius: var(--radius); padding: 8px 12px; font-size: 13px; font-weight: 700; }
+.vbtn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 8px 12px; font-size: 13px; font-weight: 700; }
 .vbtn[aria-pressed="true"] { border-color: var(--ink); background: var(--accent); }
 .vbtn:disabled { opacity: .4; text-decoration: line-through; cursor: not-allowed; }
 
 .sheet-foot { display: flex; align-items: center; gap: 10px; padding: 12px; border-top: 1px solid var(--line); flex: 0 0 auto; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .sheet-foot.col { flex-direction: column; align-items: stretch; }
 .qty { display: flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-.qty button { width: 38px; height: 44px; background: #fff; border: 0; font-size: 19px; font-weight: 800; }
+.qty button { width: 38px; height: 44px; background: var(--surface); border: 0; font-size: 19px; font-weight: 800; }
 .qty input { width: 42px; height: 44px; border: 0; text-align: center; font: inherit; font-weight: 800; outline: none; }
 .add {
   flex: 1 1 auto; height: 46px; border: 0; border-radius: var(--radius);
@@ -273,13 +348,13 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
   display: flex; align-items: center; justify-content: center; gap: 10px;
 }
 .add.wide { width: 100%; }
-.add:disabled { background: #eee; color: var(--muted); }
+.add:disabled { background: var(--fill); color: var(--muted); }
 
 /* ---------- Confirmación de compra ---------- */
 .done { padding: 18px 6px 8px; text-align: center; display: flex;
   flex-direction: column; align-items: center; gap: 10px; }
 .done-check {
-  width: 72px; height: 72px; border-radius: 50%; background: #14a44d;
+  width: 72px; height: 72px; border-radius: 50%; background: var(--success);
   display: flex; align-items: center; justify-content: center; margin-bottom: 4px;
 }
 .done-check svg { width: 40px; height: 40px; fill: none; stroke: #fff;
@@ -301,7 +376,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 
 /* ---------- Carrito ---------- */
 .cline { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-.cline img { width: 54px; height: 54px; border-radius: var(--radius); object-fit: cover; background: #f2f2f2; }
+.cline img { width: 54px; height: 54px; border-radius: var(--radius); object-fit: cover; background: var(--fill); }
 .cline .cinfo { flex: 1 1 auto; min-width: 0; }
 .cline .cname { font-size: 14px; font-weight: 700; margin: 0; }
 .cline .cmeta { font-size: 12px; color: var(--muted); margin: 2px 0 0; }
@@ -315,46 +390,46 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 /* ---------- Datos de contacto / pago ---------- */
 .form { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
 .flabel { margin: 10px 0 2px; font-size: 13.5px; font-weight: 700; }
-.flabel b { color: #c0111f; }
+.flabel b { color: var(--danger); }
 .form input, .form textarea, .form .fselect {
   width: 100%; padding: 12px; font: inherit; color: inherit;
-  border: 1px solid var(--line); border-radius: var(--radius); background: #fff;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
   outline: none; resize: vertical;
 }
 .form .fselect { appearance: none; -webkit-appearance: none; }
 .form input:focus, .form textarea:focus, .form .fselect:focus { border-color: var(--ink); }
-.form input.bad, .form textarea.bad { border-color: #c0111f; }
-.ferr { margin: 2px 0 0; font-size: 12.5px; color: #c0111f; }
+.form input.bad, .form textarea.bad { border-color: var(--danger); }
+.ferr { margin: 2px 0 0; font-size: 12.5px; color: var(--danger); }
 .ship-fee { margin: 10px 0 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .coupon-row { display: flex; gap: 8px; }
 .coupon-row input { flex: 1 1 auto; }
 .coupon-apply {
   flex: 0 0 auto; padding: 0 16px; border: 0; border-radius: var(--radius);
-  background: var(--ink); color: #fff; font-weight: 800; font-size: 14px; cursor: pointer;
+  background: var(--ink); color: var(--on-ink); font-weight: 800; font-size: 14px; cursor: pointer;
 }
 .coupon-msg { margin: 6px 0 0; font-size: 13px; font-weight: 700; color: var(--muted); }
-.coupon-msg.ok { color: #14a44d; }
-.coupon-msg.bad { color: #c0111f; }
+.coupon-msg.ok { color: var(--success); }
+.coupon-msg.bad { color: var(--danger); }
 
 /* Opción de entrega: toda la fila es tocable, como en el original. */
 .opt {
   display: flex; align-items: center; gap: 12px; cursor: pointer;
   border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 8px;
 }
-.opt:has(input:checked) { border-color: #1c8a4d; border-width: 2px; padding: 13px; }
+.opt:has(input:checked) { border-color: var(--success); border-width: 2px; padding: 13px; }
 .opt input { position: absolute; opacity: 0; pointer-events: none; }
 .opt .otext { flex: 1 1 auto; font-weight: 700; font-size: 15px; }
 .oicon { display: grid; place-items: center; color: var(--ink); }
 .oicon svg { width: 26px; height: 26px; }
 .dot-radio {
-  width: 20px; height: 20px; border-radius: 50%; border: 2px solid #c9c9c9; flex: 0 0 auto;
+  width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); flex: 0 0 auto;
 }
-.opt:has(input:checked) .dot-radio { border-color: #1c8a4d; border-width: 6px; }
+.opt:has(input:checked) .dot-radio { border-color: var(--success); border-width: 6px; }
 
 .payopt {
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
   border: 1px solid var(--line); border-radius: 12px; padding: 16px 14px;
-  background: #fff; margin-top: 10px;
+  background: var(--surface); margin-top: 10px;
 }
 .payopt:disabled { opacity: .55; cursor: not-allowed; }
 .payopt .otext { flex: 1 1 auto; font-weight: 800; font-size: 16px; }
@@ -402,7 +477,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
  * en uso soporta `color-mix()`. */
 .shipnotice {
   margin: 0 0 6px; font-size: 13.5px; font-weight: 800; color: var(--accent);
-  background: #fff; border: 1.5px solid var(--accent);
+  background: var(--surface); border: 1.5px solid var(--accent);
   padding: 10px 12px; border-radius: var(--radius);
 }
 
@@ -417,6 +492,6 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 
 .toast {
   position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
-  background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 999px;
+  background: var(--ink); color: var(--on-ink); padding: 10px 16px; border-radius: 999px;
   font-size: 13.5px; font-weight: 700; z-index: 90;
 }

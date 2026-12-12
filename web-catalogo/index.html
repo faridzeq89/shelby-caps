@@ -7,7 +7,7 @@
 <meta name="description" content="Catálogo en línea de SHELBY CAPS. Gorras originales, réplica premium y personalizadas." />
 <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body class="store">
 
 <!-- Barra superior: marca, buscador y carrito. Fija, como en el original. -->
 <header class="topbar">
@@ -58,6 +58,18 @@
   <div class="dots" id="bdots"></div>
 </section>
 
+<!-- Tarjeta destacada: el servicio de limpieza tiene su propia página. -->
+<a class="feature" href="recoleccion/">
+  <span class="feature-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24"><path d="M3 13h11l3-5h3v8h-2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/></svg>
+  </span>
+  <span class="feature-text">
+    <b>Limpieza a domicilio</b>
+    <small>Pasamos por tus gorras, tenis o bolsas y te las regresamos limpias.</small>
+  </span>
+  <span class="feature-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></span>
+</a>
+
 <!-- Filtros: categorías, orden y vista. -->
 <nav class="chips" id="chips" aria-label="Categorías"></nav>
 
@@ -85,6 +97,12 @@
   <p class="state" id="state">Cargando catálogo…</p>
   <section class="grid" id="grid" aria-label="Lista de productos"></section>
 </main>
+
+<!-- Barra fija "Ver mi pedido": aparece cuando el carrito tiene algo. -->
+<button class="orderbar" id="orderBar" hidden>
+  <span id="orderBarText">Ver mi pedido</span>
+  <b id="orderBarTotal"></b>
+</button>
 
 <footer class="foot">
   <p id="footName">SHELBY CAPS</p>

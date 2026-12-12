@@ -1209,6 +1209,25 @@ Sin cambio de esquema y **sin tocar `checkout`**: es acomodo.
   viaja (el apartado no tiene descuentos).
 - `test/vender_test.dart` (5).
 
+## Rediseño modelo A — parte 7: Tienda web (2026-12-11, rama `feat/rediseno-a-p7`)
+Solo `web-catalogo/` (estático, sin build). Sin cambio de Supabase.
+- **Blanco y negro, claro u oscuro según el teléfono** (`prefers-color-scheme`),
+  pero **solo en la tienda**: `<body class="store">` y las reglas cuelgan de
+  `body.store`. La tarjeta y la recolección heredan `styles.css` y se ven igual que
+  antes (los tokens nuevos —`--surface`, `--fill`, `--inverse`, `--success`,
+  `--danger`…— traen los valores de siempre en `:root`), incluido el rojo de
+  Promociones de la tarjeta. Ya no queda color fijo en `styles.css` salvo el verde
+  de WhatsApp y la palomita blanca sobre verde.
+- El logo es negro: en oscuro va con `filter: invert(1) hue-rotate(180deg)`.
+- **Tarjeta destacada "Limpieza a domicilio"** (`.feature`) antes de las
+  categorías, a `recoleccion/`. No hay pestaña aparte de limpieza.
+- **Categorías pegadas** bajo la barra superior al bajar.
+- **Barra fija "Ver mi pedido (n) · $total"** (`#orderBar`), aparece con el
+  carrito y abre la misma hoja que el carrito de arriba (`renderCartCount`).
+- La compra en 3 pasos y el mayoreo por tarjeta ya existían; no se tocaron.
+- Visto en el navegador (375 px, claro y oscuro) contra el catálogo real, solo
+  lectura, sin errores de consola. **No desplegado.**
+
 ## Orden mínimo para operar
 Fases 1 → 2 → 3 → 4 → 5 dan una tienda vendiendo con corte de caja. La 6 y 7 se piden la
 primera semana. La 8 (respaldo robusto) es la red de seguridad.

@@ -612,6 +612,15 @@
     const el = $("cartCount");
     el.textContent = String(n);
     el.hidden = n === 0;
+    // Barra fija "Ver mi pedido": siempre a la mano cuando ya hay algo.
+    const bar = $("orderBar");
+    if (bar) {
+      bar.hidden = n === 0;
+      $("orderBarText").textContent =
+        "Ver mi pedido (" + n + (n === 1 ? " pieza" : " piezas") + ")";
+      $("orderBarTotal").textContent = money(cartTotal());
+      document.body.classList.toggle("has-orderbar", n > 0);
+    }
   }
 
   function openCart() {
@@ -1129,6 +1138,7 @@
     };
 
     $("cartBtn").onclick = openCart;
+    if ($("orderBar")) $("orderBar").onclick = openCart;
     $("cBack").onclick = closeCart;
     $("cartSheet").onclick = (e) => { if (e.target === $("cartSheet")) closeCart(); };
     $("checkout").onclick = openCheckout;

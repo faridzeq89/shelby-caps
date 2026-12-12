@@ -1191,6 +1191,24 @@ e inventario:
 - `InventoryHomeScreen` sigue viva (la abre la barra de Vender), pero ya no es
   un botón de Productos.
 
+## Rediseño modelo A — parte 6: Vender y Cobro (2026-12-11, rama `feat/rediseno-a-p6`)
+Sin cambio de esquema y **sin tocar `checkout`**: es acomodo.
+- Arriba de la vitrina, un `SegmentedButton` **Venta | Cotización** (`_modeSwitch`).
+  Cambia el mismo `_quoteMode` que elige la hoja "Nueva venta"; no toca el carrito.
+- La barra de Vender quedó en **Cliente · Buscar · ⋮**. El ⋮ es igual en tablet y
+  teléfono: Devoluciones (antes sin entrada desde Vender), Tarjetas de regalo,
+  Apartados, Cotizaciones, Stock bajo (n) e Inventario. El número de stock bajo
+  va como insignia del ⋮.
+- Teléfono: abajo **total + "Ver carrito (n)"** (toca y abre la hoja) y el botón
+  del modo. La hoja del carrito trae Cotizar · Apartar · Cobrar.
+- Tablet: al pie del carrito Cotizar/Cobrar (el del modo, grande) + **Apartar**.
+- **Apartar** manda el carrito a `NewLayawayScreen` (ya pública, con
+  `initialItems: List<LayawayDraftItem>`): cliente y anticipo se capturan allá, con
+  la regla de siempre. El carrito se vacía solo si el apartado se guardó. Va con
+  el **precio unitario efectivo** (mayoreo incluido); un descuento por línea **no**
+  viaja (el apartado no tiene descuentos).
+- `test/vender_test.dart` (5).
+
 ## Orden mínimo para operar
 Fases 1 → 2 → 3 → 4 → 5 dan una tienda vendiendo con corte de caja. La 6 y 7 se piden la
 primera semana. La 8 (respaldo robusto) es la red de seguridad.

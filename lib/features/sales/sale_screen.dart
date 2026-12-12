@@ -28,6 +28,7 @@ import '../inventory/low_stock_screen.dart';
 import '../scan/scanner_screen.dart';
 import 'gift_cards_screen.dart';
 import 'layaways_screen.dart';
+import 'returns_screen.dart';
 import 'quotes_screen.dart';
 import 'pdf_actions.dart';
 import 'ticket_service.dart';
@@ -622,7 +623,6 @@ class SaleScreenState extends State<SaleScreen> {
   // -------------------------------------------------------------------------
   @override
   Widget build(BuildContext context) {
-    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       appBar: AppBar(
         // El título dice en qué se va a convertir el carrito. Es el único
@@ -632,16 +632,6 @@ class SaleScreenState extends State<SaleScreen> {
           subtitle: _customer?.name.toUpperCase() ?? 'MOSTRADOR',
         ),
         actions: [
-          IconButton(
-            onPressed: () => _openInventory(const LowStockScreen()),
-            icon: _lowStock > 0
-                ? Badge(
-                    label: Text('$_lowStock'),
-                    child: const Icon(Icons.notifications_active_outlined),
-                  )
-                : const Icon(Icons.notifications_none),
-            tooltip: 'Stock bajo',
-          ),
           IconButton(
             onPressed: _pickCustomer,
             icon: Icon(
@@ -655,71 +645,70 @@ class SaleScreenState extends State<SaleScreen> {
             icon: const Icon(Icons.search),
             tooltip: 'Buscar producto',
           ),
-          if (!narrow) ...[
-            IconButton(
-              onPressed: () => _openInventory(const InventoryHomeScreen()),
-              icon: const Icon(Icons.inventory_2_outlined),
-              tooltip: 'Inventario',
-            ),
-            IconButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const LayawaysScreen()),
-              ),
-              icon: const Icon(Icons.bookmark_border),
-              tooltip: 'Apartados',
-            ),
-            IconButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const GiftCardsScreen()),
-              ),
-              icon: const Icon(Icons.card_giftcard),
-              tooltip: 'Tarjetas de regalo',
-            ),
-            IconButton(
-              onPressed: _openQuotes,
-              icon: const Icon(Icons.request_quote_outlined),
-              tooltip: 'Cotizaciones',
-            ),
-          ] else
-            PopupMenuButton<String>(
-              tooltip: 'Más',
-              onSelected: (v) {
-                switch (v) {
-                  case 'inv':
-                    _openInventory(const InventoryHomeScreen());
-                  case 'lay':
-                    Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const LayawaysScreen()));
-                  case 'gift':
-                    Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const GiftCardsScreen()));
-                  case 'quote':
-                    _openQuotes();
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                    value: 'inv',
-                    child: ListTile(
-                        leading: Icon(Icons.inventory_2_outlined),
-                        title: Text('Inventario'))),
-                PopupMenuItem(
-                    value: 'lay',
-                    child: ListTile(
-                        leading: Icon(Icons.bookmark_border),
-                        title: Text('Apartados'))),
-                PopupMenuItem(
-                    value: 'gift',
-                    child: ListTile(
-                        leading: Icon(Icons.card_giftcard),
-                        title: Text('Tarjetas de regalo'))),
-                PopupMenuItem(
-                    value: 'quote',
-                    child: ListTile(
-                        leading: Icon(Icons.request_quote_outlined),
-                        title: Text('Cotizaciones'))),
-              ],
-            ),
+          // Lo que no es vender en sí vive en un solo menú, igual en tablet y
+          // en teléfono (modelo A). Devoluciones vuelve a tener entrada aquí.
+          PopupMenuButton<String>(
+            tooltip: 'Más opciones de venta',
+            icon: _lowStock > 0
+                ? Badge(
+                    label: Text('$_lowStock'),
+                    child: const Icon(Icons.more_vert),
+                  )
+                : const Icon(Icons.more_vert),
+            onSelected: (v) {
+              switch (v) {
+                case 'dev':
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const ReturnsScreen()));
+                case 'gift':
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const GiftCardsScreen()));
+                case 'lay':
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const LayawaysScreen()));
+                case 'quote':
+                  _openQuotes();
+                case 'low':
+                  _openInventory(const LowStockScreen());
+                case 'inv':
+                  _openInventory(const InventoryHomeScreen());
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                  value: 'dev',
+                  child: ListTile(
+                      leading: Icon(Icons.assignment_return_outlined),
+                      title: Text('Devoluciones'))),
+              const PopupMenuItem(
+                  value: 'gift',
+                  child: ListTile(
+                      leading: Icon(Icons.card_giftcard),
+                      title: Text('Tarjetas de regalo'))),
+              const PopupMenuItem(
+                  value: 'lay',
+                  child: ListTile(
+                      leading: Icon(Icons.bookmark_border),
+                      title: Text('Apartados'))),
+              const PopupMenuItem(
+                  value: 'quote',
+                  child: ListTile(
+                      leading: Icon(Icons.request_quote_outlined),
+                      title: Text('Cotizaciones'))),
+              PopupMenuItem(
+                  value: 'low',
+                  child: ListTile(
+                      leading: const Icon(Icons.notifications_none),
+                      title: Text(_lowStock > 0
+                          ? 'Stock bajo ($_lowStock)'
+                          : 'Stock bajo'))),
+              const PopupMenuItem(
+                  value: 'inv',
+                  child: ListTile(
+                      leading: Icon(Icons.inventory_2_outlined),
+                      title: Text('Inventario'))),
+            ],
+          ),
         ],
       ),
       body: LayoutBuilder(
@@ -768,9 +757,34 @@ class SaleScreenState extends State<SaleScreen> {
   // -------------------------------------------------------------------------
   // Vitrina (catálogo)
   // -------------------------------------------------------------------------
+  /// Venta o Cotización, arriba y a la vista (antes solo se elegía en la
+  /// hoja "Nueva venta"). Cambiarlo no toca el carrito.
+  Widget _modeSwitch() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        child: SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.point_of_sale),
+                  label: Text('Venta')),
+              ButtonSegment(
+                  value: true,
+                  icon: Icon(Icons.request_quote_outlined),
+                  label: Text('Cotización')),
+            ],
+            selected: {_quoteMode},
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => setQuoteMode(v.first),
+          ),
+        ),
+      );
+
   Widget _catalogPanel({required bool autofocusScan}) {
     return Column(
       children: [
+        _modeSwitch(),
         Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -1075,20 +1089,37 @@ class SaleScreenState extends State<SaleScreen> {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
           child: Row(
             children: [
-              IconButton.filledTonal(
-                onPressed: _lines.isEmpty ? null : _openCartSheet,
-                icon: Badge(
-                  isLabelVisible: _itemCount > 0,
-                  label: Text('$_itemCount'),
-                  child: const Icon(Icons.shopping_cart_outlined),
-                ),
-              ),
-              const SizedBox(width: 12),
               Expanded(
-                child: StatBlock(
-                  label: 'Total',
-                  value: money(_total),
-                  size: 22,
+                child: InkWell(
+                  onTap: _lines.isEmpty ? null : _openCartSheet,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(money(_total),
+                            style: const TextStyle(
+                                fontSize: 22, fontWeight: FontWeight.w900)),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _itemCount == 0
+                                  ? 'Ver carrito'
+                                  : 'Ver carrito ($_itemCount)',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkMuted),
+                            ),
+                            Icon(Icons.expand_less,
+                                size: 18, color: AppColors.inkMuted),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               // En teléfono solo cabe un botón grande: el del modo elegido.
@@ -1164,6 +1195,17 @@ class SaleScreenState extends State<SaleScreen> {
                                   },
                             icon: const Icon(Icons.request_quote_outlined),
                             label: const Text('Cotizar'),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: _lines.isEmpty
+                                ? null
+                                : () {
+                                    Navigator.of(sheetCtx).pop();
+                                    _apartar();
+                                  },
+                            icon: const Icon(Icons.bookmark_add_outlined),
+                            label: const Text('Apartar'),
                           ),
                           const SizedBox(width: 8),
                           FilledButton.icon(
@@ -1329,10 +1371,44 @@ class SaleScreenState extends State<SaleScreen> {
   /// Guardar el carrito como cotización. [primary] lo pinta como el botón
   /// grande; de secundario se llama "Cotización" porque ahí nombra el
   /// documento, no la acción.
+  /// Manda el carrito a un apartado nuevo: se captura el cliente y el
+  /// anticipo allá, con la misma regla de 30 % de siempre. El carrito se
+  /// vacía solo si el apartado se guardó.
+  Future<void> _apartar() async {
+    if (_lines.isEmpty) return;
+    if (_locationId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Falta la sucursal: no se puede apartar todavía.')));
+      return;
+    }
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => NewLayawayScreen(
+        locationId: _locationId!,
+        initialItems: [
+          for (final l in _lines)
+            LayawayDraftItem(l.product, l.variant, l.unitPriceCents, l.qty),
+        ],
+      ),
+    ));
+    if (saved != true || !mounted) return;
+    setState(() {
+      _lines.clear();
+      _customer = null;
+      _quoteMode = false;
+    });
+    _refreshLowStock();
+  }
+
+  Widget _apartarButton() => OutlinedButton.icon(
+        onPressed: _lines.isEmpty ? null : _apartar,
+        icon: const Icon(Icons.bookmark_add_outlined),
+        label: const Text('Apartar'),
+      );
+
   Widget _cotizarButton({required bool primary}) {
     final onPressed = _lines.isEmpty ? null : _saveQuote;
     const icon = Icon(Icons.request_quote_outlined);
-    final label = Text(primary ? 'Cotizar' : 'Cotización');
+    const label = Text('Cotizar');
     return primary
         ? FilledButton.icon(onPressed: onPressed, icon: icon, label: label)
         : OutlinedButton.icon(onPressed: onPressed, icon: icon, label: label);
@@ -1393,18 +1469,20 @@ class SaleScreenState extends State<SaleScreen> {
               // otro se queda al lado y nunca desaparece, para poder cambiar
               // de opinión con el carrito ya armado.
               Row(
-                children: _quoteMode
-                    ? [
-                        Expanded(child: _cobrarButton(primary: false)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            flex: 2, child: _cotizarButton(primary: true)),
-                      ]
-                    : [
-                        Expanded(child: _cotizarButton(primary: false)),
-                        const SizedBox(width: 8),
-                        Expanded(flex: 2, child: _cobrarButton(primary: true)),
-                      ],
+                children: [
+                  Expanded(
+                      child: _quoteMode
+                          ? _cobrarButton(primary: false)
+                          : _cotizarButton(primary: false)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _apartarButton()),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      flex: 2,
+                      child: _quoteMode
+                          ? _cotizarButton(primary: true)
+                          : _cobrarButton(primary: true)),
+                ],
               ),
             ],
           ],

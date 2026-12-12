@@ -66,7 +66,7 @@ class _LayawaysScreenState extends State<LayawaysScreen> {
   Future<void> _new() async {
     if (_locationId == null) return;
     final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => _NewLayawayScreen(locationId: _locationId!),
+      builder: (_) => NewLayawayScreen(locationId: _locationId!),
     ));
     if (done == true) _reload();
   }
@@ -190,15 +190,30 @@ class _Item {
       '${product.name} ${variant.size ?? ''} ${variant.color ?? ''}'.trim();
 }
 
-class _NewLayawayScreen extends StatefulWidget {
-  const _NewLayawayScreen({required this.locationId});
-  final int locationId;
-
-  @override
-  State<_NewLayawayScreen> createState() => _NewLayawayScreenState();
+/// Una pieza que llega ya elegida (desde el carrito de Vender).
+class LayawayDraftItem {
+  const LayawayDraftItem(
+      this.product, this.variant, this.unitPriceCents, this.qty);
+  final Product product;
+  final Variant variant;
+  final int unitPriceCents;
+  final int qty;
 }
 
-class _NewLayawayScreenState extends State<_NewLayawayScreen> {
+/// Alta de apartado. Público para que Vender mande su carrito con "Apartar".
+class NewLayawayScreen extends StatefulWidget {
+  const NewLayawayScreen(
+      {super.key, required this.locationId, this.initialItems = const []});
+  final int locationId;
+
+  /// Piezas que ya vienen en el apartado (el carrito de Vender).
+  final List<LayawayDraftItem> initialItems;
+
+  @override
+  State<NewLayawayScreen> createState() => _NewLayawayScreenState();
+}
+
+class _NewLayawayScreenState extends State<NewLayawayScreen> {
   late final AppDatabase _db = context.read<AppDatabase>();
   late final LayawayRepository _repo = LayawayRepository(_db);
   late final CatalogRepository _catalog = CatalogRepository(_db);
@@ -207,6 +222,14 @@ class _NewLayawayScreenState extends State<_NewLayawayScreen> {
   final _deposit = TextEditingController();
   final _items = <_Item>[];
   bool _depositTouched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final i in widget.initialItems) {
+      _items.add(_Item(i.product, i.variant, i.unitPriceCents, i.qty));
+    }
+  }
 
   Profile get _user => context.read<AuthController>().currentUser!;
   int get _total => _items.fold(0, (s, i) => s + i.lineTotal);

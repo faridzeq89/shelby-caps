@@ -268,8 +268,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       PedidosHubScreen(
         key: _pedidosKey,
         onNuevaCotizacion: () {
+          final sale = _saleKey.currentState;
           _goTab(ShellTab.vender.index);
-          _saleKey.currentState?.setQuoteMode(true);
+          // Con una venta a medias no se toca el modo: convertirla en
+          // cotización sin preguntar la perdería de vista (igual que
+          // "Nueva venta" con carrito, que entra directo).
+          if (sale != null && sale.hasCart) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('Hay una venta a medias. Termínala o vacía '
+                    'el carrito para cotizar.')));
+            return;
+          }
+          sale?.setQuoteMode(true);
         },
       ),
       CatalogHomeScreen(key: ValueKey('prod-$_prodEpoch')),

@@ -85,4 +85,18 @@ void main() {
     expect(find.text('COTIZACIÓN'), findsOneWidget,
         reason: 'lleva a Vender en modo cotización');
   });
+
+  testWidgets('"Ver listas" abre las cuatro listas completas', (tester) async {
+    await abrirPedidos(tester);
+    await tester.tap(find.byTooltip('Ver listas completas'));
+    await tester.pumpAndSettle();
+    for (final t in [
+      'Recolecciones',
+      'Notas de servicio',
+      'Apartados',
+      'Cotizaciones',
+    ]) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+  });
 }

@@ -247,6 +247,21 @@ class PedidosHubScreenState extends State<PedidosHubScreen> {
       appBar: AppBar(
         title: const Text('Pedidos'),
         actions: [
+          PopupMenuButton<Widget>(
+            tooltip: 'Ver listas completas',
+            icon: const Icon(Icons.list_alt_outlined),
+            // Las listas de siempre, con lo ya entregado o cobrado (la lista
+            // de arriba solo trae lo que sigue en curso).
+            onSelected: _push,
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                  value: PickupRequestsScreen(), child: Text('Recolecciones')),
+              PopupMenuItem(
+                  value: ServiceNotesScreen(), child: Text('Notas de servicio')),
+              PopupMenuItem(value: LayawaysScreen(), child: Text('Apartados')),
+              PopupMenuItem(value: QuotesScreen(), child: Text('Cotizaciones')),
+            ],
+          ),
           IconButton(
             tooltip: 'Historial de ventas',
             icon: const Icon(Icons.receipt_long_outlined),
@@ -263,7 +278,10 @@ class PedidosHubScreenState extends State<PedidosHubScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async => reload(),
+        onRefresh: () {
+          reload();
+          return _locales;
+        },
         child: FutureBuilder<List<Pedido>>(
           future: _locales,
           builder: (context, snap) {
@@ -353,6 +371,8 @@ class _PedidoCard extends StatelessWidget {
               children: [
                 Text(
                   '${p.tipo.singular} · ${p.folio}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
                 ),
                 Text(

@@ -24,6 +24,10 @@
   --on-inverse: #fff;
   --on-ink: #fff;
   --success: #14a44d;
+  --success-line: #1c8a4d;
+  --on-success: #fff;
+  --fill-2: #eee;
+  --line-radio: #c9c9c9;
   --success-bg: #dff3e6;
   --success-ink: #1c6b3f;
   --danger: #c0111f;
@@ -51,6 +55,10 @@ body.store { --accent: var(--ink); --on-accent: var(--bg); }
     --on-inverse: #0b0b0c;
     --on-ink: #0b0b0c;
     --success: #4ade80;
+    --success-line: #4ade80;
+    --on-success: #0b0b0c;
+    --fill-2: #232327;
+    --line-radio: #52525b;
     --success-bg: #12301f;
     --success-ink: #86efac;
     --danger: #f87171;
@@ -120,7 +128,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .hours { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); }
 .badge {
   font-size: 11px; font-weight: 800; padding: 1px 8px; border-radius: 999px;
-  background: var(--fill); color: var(--muted);
+  background: var(--fill-2); color: var(--muted);
 }
 .badge.open { background: var(--success-bg); color: var(--success-ink); }
 .addr { margin-top: 2px; }
@@ -149,7 +157,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .cover { margin: 0; max-width: 1180px; margin: 0 auto; padding: 12px 14px 0; }
 .cover img {
   width: 100%; border-radius: 12px; display: block;
-  aspect-ratio: 1200 / 420; object-fit: cover; background: var(--fill);
+  aspect-ratio: 1200 / 420; object-fit: cover; background: var(--fill-2);
 }
 
 /* ---------- Banners que rotan ---------- */
@@ -165,7 +173,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 }
 .btrack img {
   width: 100%; display: block; aspect-ratio: 900 / 360; object-fit: cover;
-  background: var(--fill);
+  background: var(--fill-2);
 }
 .banners .dots { padding: 8px 0 0; }
 
@@ -209,6 +217,9 @@ body.store .chips {
   font-weight: 800; font-size: 15px; box-shadow: 0 6px 20px rgba(0,0,0,.25);
 }
 body.has-orderbar .foot { padding-bottom: 90px; }
+/* El aviso "Agregado" sube para no tapar la barra. */
+body.has-orderbar .toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
+.orderbar:focus-visible, .feature:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .chip {
   flex: 0 0 auto; border: 1px solid var(--line); background: var(--surface);
   border-radius: var(--radius); padding: 7px 14px; font-size: 13.5px; font-weight: 600;
@@ -257,7 +268,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
   margin-top: auto; height: 34px; border: 1px solid var(--ink); background: var(--surface);
   border-radius: var(--radius); font-size: 13.5px; font-weight: 800;
 }
-.card .addmini:active { background: var(--accent); border-color: var(--accent); }
+.card .addmini:active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .card.soldout .thumb img { filter: grayscale(1); opacity: .55; }
 
 /* Oferta: precio anterior tachado + precio de oferta, badge y botones negros */
@@ -334,7 +345,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
 .tiers { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--success-ink); background: var(--success-bg); padding: 8px 10px; border-radius: var(--radius); }
 .variants { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .vbtn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 8px 12px; font-size: 13px; font-weight: 700; }
-.vbtn[aria-pressed="true"] { border-color: var(--ink); background: var(--accent); }
+.vbtn[aria-pressed="true"] { border-color: var(--ink); background: var(--accent); color: var(--on-accent); }
 .vbtn:disabled { opacity: .4; text-decoration: line-through; cursor: not-allowed; }
 
 .sheet-foot { display: flex; align-items: center; gap: 10px; padding: 12px; border-top: 1px solid var(--line); flex: 0 0 auto; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
@@ -348,7 +359,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
   display: flex; align-items: center; justify-content: center; gap: 10px;
 }
 .add.wide { width: 100%; }
-.add:disabled { background: var(--fill); color: var(--muted); }
+.add:disabled { background: var(--fill-2); color: var(--muted); }
 
 /* ---------- Confirmación de compra ---------- */
 .done { padding: 18px 6px 8px; text-align: center; display: flex;
@@ -357,7 +368,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
   width: 72px; height: 72px; border-radius: 50%; background: var(--success);
   display: flex; align-items: center; justify-content: center; margin-bottom: 4px;
 }
-.done-check svg { width: 40px; height: 40px; fill: none; stroke: #fff;
+.done-check svg { width: 40px; height: 40px; fill: none; stroke: var(--on-success);
   stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .done h2 { margin: 0; font-size: 22px; }
 .done-msg { margin: 0 4px; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
@@ -416,15 +427,15 @@ main { max-width: 1180px; margin: 0 auto; padding: 10px 14px 40px; }
   display: flex; align-items: center; gap: 12px; cursor: pointer;
   border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 8px;
 }
-.opt:has(input:checked) { border-color: var(--success); border-width: 2px; padding: 13px; }
+.opt:has(input:checked) { border-color: var(--success-line); border-width: 2px; padding: 13px; }
 .opt input { position: absolute; opacity: 0; pointer-events: none; }
 .opt .otext { flex: 1 1 auto; font-weight: 700; font-size: 15px; }
 .oicon { display: grid; place-items: center; color: var(--ink); }
 .oicon svg { width: 26px; height: 26px; }
 .dot-radio {
-  width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); flex: 0 0 auto;
+  width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-radio); flex: 0 0 auto;
 }
-.opt:has(input:checked) .dot-radio { border-color: var(--success); border-width: 6px; }
+.opt:has(input:checked) .dot-radio { border-color: var(--success-line); border-width: 6px; }
 
 .payopt {
   display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;

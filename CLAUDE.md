@@ -1406,3 +1406,16 @@ en Supabase: la solicitud la crea alguien desde su celular, no el mostrador).
   local → estatus en la liga) y **borrados** después (`truncate ... restart identity`: la
   primera solicitud real será la #1).
 
+
+## Sincronización: notas y ventas perdidas por caché (2026-12-15, en `main`)
+El cliente reportó notas de servicio "que no se registraron". Sí se guardaron: la
+sincronización las borró después. `boutique.sqlite` se subía con `max-age=3600` a un
+nombre fijo, y al **bajar** el navegador contestaba con una copia de hasta una hora
+antes y la instalaba encima. Se perdieron la nota SV-000034 (Isidro, gorras $1,000,
+13 dic) y las ventas LUCKY/DB HATS $1,200 (13 dic) y LA CLEEF/DB HATS $1,300 (14 dic);
+el resto se volvió a capturar. Copias íntegras en `u/<uid>/history/equipo-antes-de-bajar-*`.
+- Arreglo (`a084934`): cada versión se sube además a `u/<uid>/db/<rev>.sqlite` y se baja
+  de ahí; toda descarga lleva `cacheNonce`; el nombre fijo sube con `cacheControl: '0'`.
+  Se conservan 3 copias por versión (`versionsToPrune`).
+- Para revisar una cuenta: listar `storage.objects` del bucket `backups` y abrir las
+  copias del historial con sqlite (`service_notes`, `sales`).

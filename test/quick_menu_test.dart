@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pos_boutique/data/local/database.dart';
 import 'package:pos_boutique/features/home/quick_destinations.dart';
+import 'package:pos_boutique/features/home/shell_tabs.dart';
+import 'package:pos_boutique/features/sales/sales_history_screen.dart';
 import 'package:pos_boutique/services/quick_menu.dart';
 
 /// La barra de abajo la decide el dueño. Lo que no puede pasar: que se quede
@@ -33,8 +35,11 @@ void main() {
     final menu = QuickMenu(db);
     await menu.save([]);
 
-    expect(menu.ids, QuickMenu.defaults,
-        reason: 'sin botones el dueño se quedaría sin forma de navegar');
+    expect(
+      menu.ids,
+      QuickMenu.defaults,
+      reason: 'sin botones el dueño se quedaría sin forma de navegar',
+    );
   });
 
   test('todos los ids guardables existen de verdad', () {
@@ -42,8 +47,11 @@ void main() {
       expect(destinationById(d.id), isNotNull);
     }
     for (final id in QuickMenu.defaults) {
-      expect(destinationById(id), isNotNull,
-          reason: 'lo de fábrica tiene que existir');
+      expect(
+        destinationById(id),
+        isNotNull,
+        reason: 'lo de fábrica tiene que existir',
+      );
     }
   });
 
@@ -51,33 +59,57 @@ void main() {
     final menu = QuickMenu(db);
     await menu.save(['vender', 'esto-ya-no-existe', 'balance']);
 
-    final resueltos =
-        menu.ids.map(destinationById).whereType<QuickDestination>().toList();
+    final resueltos = menu.ids
+        .map(destinationById)
+        .whereType<QuickDestination>()
+        .toList();
     expect(resueltos.map((d) => d.id), ['vender', 'balance']);
   });
 
   test('Vender y Productos llevan a su pestaña; lo demás abre pantalla', () {
-    expect(destinationById('vender')!.isTab, isTrue,
-        reason: 'el carrito vive en la pestaña');
+    expect(
+      destinationById('vender')!.isTab,
+      isTrue,
+      reason: 'el carrito vive en la pestaña',
+    );
     expect(destinationById('inventario')!.label, 'Productos');
     expect(destinationById('inventario')!.isTab, isTrue);
-    expect(destinationById('balance')!.isTab, isFalse,
-        reason: 'Reportes ya no es pestaña: se abre encima');
+    expect(
+      destinationById('balance')!.isTab,
+      isFalse,
+      reason: 'Reportes ya no es pestaña: se abre encima',
+    );
     expect(destinationById('cotizaciones')!.isTab, isFalse);
+  });
+
+  test('Pedidos lleva a su pestaña y Ventas abre el historial', () {
+    expect(destinationById('pedidos')!.tab, ShellTab.pedidos);
+    final ventas = destinationById('historial')!;
+    expect(ventas.isTab, isFalse);
+    expect(ventas.builder!(), isA<SalesHistoryScreen>());
+    expect(ventas.adminOnly, isFalse, reason: 'un cajero también reimprime');
   });
 
   test('una config vieja con "inicio" no lo muestra en Accesos', () async {
     final menu = QuickMenu(db);
     await menu.save(['inicio', 'vender', 'inventario', 'balance']);
-    expect(accesosVisibles(menu.ids, isAdmin: true).map((d) => d.id),
-        ['vender', 'inventario', 'balance']);
+    expect(accesosVisibles(menu.ids, isAdmin: true).map((d) => d.id), [
+      'vender',
+      'inventario',
+      'balance',
+    ]);
   });
 
   test('un cajero no ve accesos solo de dueño', () {
     final ids = ['vender', 'gastos', 'clientes'];
-    expect(accesosVisibles(ids, isAdmin: false).map((d) => d.id),
-        ['vender', 'clientes']);
-    expect(accesosVisibles(ids, isAdmin: true).map((d) => d.id),
-        ['vender', 'gastos', 'clientes']);
+    expect(accesosVisibles(ids, isAdmin: false).map((d) => d.id), [
+      'vender',
+      'clientes',
+    ]);
+    expect(accesosVisibles(ids, isAdmin: true).map((d) => d.id), [
+      'vender',
+      'gastos',
+      'clientes',
+    ]);
   });
 }

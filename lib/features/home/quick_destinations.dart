@@ -7,6 +7,7 @@ import '../sales/gift_cards_screen.dart';
 import '../sales/layaways_screen.dart';
 import '../sales/pickup_requests_screen.dart';
 import '../sales/quotes_screen.dart';
+import '../sales/sales_history_screen.dart';
 import '../sales/service_notes_screen.dart';
 import 'shell_tabs.dart';
 
@@ -65,6 +66,20 @@ const quickDestinations = <QuickDestination>[
     icon: Icons.inventory_2_outlined,
     selectedIcon: Icons.inventory_2,
     tab: ShellTab.productos,
+  ),
+  QuickDestination(
+    id: 'pedidos',
+    label: 'Pedidos',
+    icon: Icons.assignment_outlined,
+    selectedIcon: Icons.assignment,
+    tab: ShellTab.pedidos,
+  ),
+  QuickDestination(
+    id: 'historial',
+    label: 'Ventas',
+    icon: Icons.history,
+    selectedIcon: Icons.history,
+    builder: SalesHistoryScreen.new,
   ),
   QuickDestination(
     id: 'balance',

@@ -47,6 +47,35 @@ SyncAction decideSync({
   return SyncAction.download;
 }
 
+/// Copia de la base de la versión [rev] de la cuenta [uid]. Cada versión tiene
+/// su propio nombre: así el navegador no puede servir una copia vieja de su
+/// caché en lugar de la nueva. Con un nombre fijo eso pasó (dic 2026): el
+/// archivo se subía con `max-age=3600`, un equipo bajaba una copia de hasta una
+/// hora antes y se perdieron notas y ventas.
+String versionedDbObject(String uid, String rev) => 'u/$uid/db/$rev.sqlite';
+
+/// Copias por versión que ya se pueden borrar: se conservan la de [current] y
+/// las más recientes hasta juntar [keep] (otro equipo podría estar bajando una
+/// de ésas). [files] son pares (nombre, fecha de creación ISO) de `u/<uid>/db/`.
+List<String> versionsToPrune(
+  List<(String, String?)> files, {
+  required String current,
+  int keep = 3,
+}) {
+  final sorted = [...files]..sort((a, b) => (b.$2 ?? '').compareTo(a.$2 ?? ''));
+  final out = <String>[];
+  var kept = 1; // la actual
+  for (final f in sorted) {
+    if (f.$1 == '$current.sqlite') continue;
+    if (kept < keep) {
+      kept++;
+    } else {
+      out.add(f.$1);
+    }
+  }
+  return out;
+}
+
 /// Resultado de poner este equipo al día con la cuenta.
 enum CloudSync {
   upToDate,
@@ -331,7 +360,13 @@ class CloudBackupService extends ChangeNotifier {
   /// Lanza si no hay conexión (el llamador lo trata como "sin internet").
   Future<String?> _remoteRev() async {
     try {
-      final bytes = await _client.storage.from(_bucket).download(_metaObject);
+      final bytes = await _client.storage
+          .from(_bucket)
+          .download(
+            _metaObject,
+            // Siempre la versión de este momento, nunca una guardada.
+            cacheNonce: '${DateTime.now().microsecondsSinceEpoch}',
+          );
       final meta = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       return meta['rev'] as String?;
     } catch (e) {
@@ -396,6 +431,20 @@ class CloudBackupService extends ChangeNotifier {
         bytes = await _snapshot();
       }
       final rev = const Uuid().v4();
+      // La copia con el nombre de su versión es la que bajan los demás
+      // equipos (nunca puede venir vieja de la caché del navegador).
+      await _client.storage
+          .from(_bucket)
+          .uploadBinary(
+            versionedDbObject(_uid!, rev),
+            bytes,
+            fileOptions: const FileOptions(
+              contentType: 'application/octet-stream',
+              cacheControl: '0',
+            ),
+          );
+      // El nombre fijo se sigue llenando para las versiones anteriores de la
+      // app y para "Restaurar", ya sin caché.
       await _client.storage
           .from(_bucket)
           .uploadBinary(
@@ -404,6 +453,7 @@ class CloudBackupService extends ChangeNotifier {
             fileOptions: const FileOptions(
               upsert: true,
               contentType: 'application/octet-stream',
+              cacheControl: '0',
             ),
           );
       // La versión se publica DESPUÉS de la base: quien lea la versión nueva
@@ -434,6 +484,7 @@ class CloudBackupService extends ChangeNotifier {
       lastBackupAt = DateTime.now();
       lastError = null;
       state = SyncState.ok;
+      await _pruneVersions(rev);
       if (!kIsWeb) await _maybeSnapshotHistory(bytes);
     } catch (e) {
       lastError = '$e';
@@ -455,7 +506,7 @@ class CloudBackupService extends ChangeNotifier {
   /// aunque se haya elegido mal. En web recarga; en nativo reinicia la app con
   /// la base nueva ([onRestart]).
   Future<void> _accountDownload(String rev) async {
-    final bytes = await _client.storage.from(_bucket).download(_object);
+    final bytes = await _downloadVersion(rev);
     final teniaDatos = await localHasData();
     if (teniaDatos && !kIsWeb) {
       await _saveToHistory(await _snapshot(), 'equipo-antes-de-bajar');
@@ -477,6 +528,36 @@ class CloudBackupService extends ChangeNotifier {
     } else {
       await onRestart?.call();
     }
+  }
+
+  /// Baja la base de la versión [rev]. Si esa versión la subió una app de antes
+  /// (sin copia por versión), cae al nombre fijo. En los dos casos la URL lleva
+  /// la versión ([cacheNonce]), así que el navegador no puede contestar con una
+  /// copia que tenga guardada de antes.
+  Future<Uint8List> _downloadVersion(String rev) async {
+    try {
+      return await _client.storage
+          .from(_bucket)
+          .download(versionedDbObject(_uid!, rev), cacheNonce: rev);
+    } catch (e) {
+      if (!_isNotFound(e)) rethrow;
+    }
+    return _client.storage.from(_bucket).download(_object, cacheNonce: rev);
+  }
+
+  /// Borra copias por versión viejas. Best-effort: nunca rompe la subida.
+  Future<void> _pruneVersions(String current) async {
+    try {
+      final items = await _client.storage
+          .from(_bucket)
+          .list(path: 'u/$_uid/db');
+      final remove = versionsToPrune([
+        for (final f in items) (f.name, f.createdAt),
+      ], current: current).map((n) => 'u/$_uid/db/$n').toList();
+      if (remove.isNotEmpty) {
+        await _client.storage.from(_bucket).remove(remove);
+      }
+    } catch (_) {}
   }
 
   /// Pone este equipo al día con la cuenta (ver la tabla arriba). Al arrancar,

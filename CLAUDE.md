@@ -1435,3 +1435,13 @@ pueda dejar anticipo. Esquema **v22**: tabla `service_note_payments` (`note_id`,
   el detalle tiene **Dejar anticipo/Abonar** y **Cobrar lo que resta**. Tras un abono
   se reimprime la nota con el estado; tras saldar, el ticket de venta como siempre.
 - Pedidos muestra "Resta" en las notas con anticipo.
+- **Dentro del formulario (mismo día, tras ver el video del cliente):** el anticipo y
+  un **descuento $ / %** van en el formulario de la nota, bajo "Total del servicio"
+  (antes el anticipo era una hoja aparte tras "Crear nota" y no se encontraba).
+  Esquema **v23**: `service_notes.discount_cents` (default 0). Lo que se cobra es
+  `serviceNoteNetTotal(note)` = total − descuento; el estado de pago, "Resta",
+  Pedidos y la nota impresa (Subtotal / Descuento / Total) usan ese neto. El
+  anticipo solo se captura al crear; después se abona desde el detalle.
+  `test/nota_formulario_test.dart` llena el formulario de verdad.
+- **Trampa de PDF:** la fuente del ticket no trae el signo menos "−" (sale un
+  cuadro). En PDFs usar guion normal "-".

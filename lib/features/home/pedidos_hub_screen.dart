@@ -92,8 +92,9 @@ class PedidosHubScreenState extends State<PedidosHubScreen> {
       if (n.saleId != null) continue; // ya cobrada: va al historial
       final pagado = abonado[n.id] ?? 0;
       // Con anticipo, lo que importa al entregar es lo que falta.
-      final resta = pagado > 0 && n.priceCents != null
-          ? (n.priceCents! - pagado).clamp(0, n.priceCents!)
+      final neto = serviceNoteNetTotal(n);
+      final resta = pagado > 0 && neto != null
+          ? (neto - pagado).clamp(0, neto)
           : null;
       final entrega = n.deliveryDate;
       final atrasada = entrega != null && entrega.isBefore(hoy);
@@ -111,7 +112,7 @@ class PedidosHubScreenState extends State<PedidosHubScreen> {
           fecha: n.createdAt,
           accion: 'Cobrar al entregar',
           ref: n.id,
-          importeCents: resta ?? n.priceCents,
+          importeCents: resta ?? neto,
           importeEtiqueta: resta != null ? 'Resta' : 'Total',
         ),
       );

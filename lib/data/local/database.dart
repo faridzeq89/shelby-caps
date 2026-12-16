@@ -64,7 +64,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -190,6 +190,10 @@ class AppDatabase extends _$AppDatabase {
           serviceNotePayments,
         );
       }
+      if (from < 23) {
+        // v22 → v23: descuento en la nota de servicio.
+        await _addServiceDiscountIfMissing(m);
+      }
       await _createExtras();
     },
     beforeOpen: (details) async {
@@ -280,6 +284,16 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// Agrega `service_notes.delivery_date` solo si aún no existe. Idempotente.
+  /// Agrega `service_notes.discount_cents` solo si aún no existe. Idempotente.
+  Future<void> _addServiceDiscountIfMissing(Migrator m) async {
+    final info = await customSelect("PRAGMA table_info('service_notes')").get();
+    final cols = {for (final r in info) r.read<String>('name')};
+    if (cols.isEmpty) return; // la tabla no existe todavía; la crea el paso v16
+    if (!cols.contains('discount_cents')) {
+      await m.addColumn(serviceNotes, serviceNotes.discountCents);
+    }
+  }
+
   Future<void> _addServiceDeliveryDateIfMissing(Migrator m) async {
     final info = await customSelect("PRAGMA table_info('service_notes')").get();
     final cols = {for (final r in info) r.read<String>('name')};

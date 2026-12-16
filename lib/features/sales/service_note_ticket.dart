@@ -91,13 +91,16 @@ class ServiceNoteTicket {
         servicePayment(
           settled: note.saleId != null,
           paidCents: 0,
-          totalCents: note.priceCents,
+          totalCents: serviceNoteNetTotal(note),
         );
     final doc = pw.Document();
     final df = DateFormat('dd/MM/yyyy HH:mm');
     final logo = await TicketBrand.logoOrTitle(config);
     final items = serviceNoteItems(note);
-    final total = note.priceCents;
+    // Total = lo que se cobra (con descuento). Subtotal = suma de las piezas.
+    final subtotal = note.priceCents;
+    final total = serviceNoteNetTotal(note);
+    final descuento = subtotal == null ? 0 : subtotal - (total ?? subtotal);
     const gris = PdfColor.fromInt(0xFF555555);
     const porDefinir = 'Por definir';
 
@@ -142,7 +145,7 @@ class ServiceNoteTicket {
     // precio por pieza muestra ahí el total que se capturó.
     String precioRenglon(ServiceItem it) {
       if (it.lineTotalCents != null) return money(it.lineTotalCents!);
-      if (items.length == 1 && total != null) return money(total);
+      if (items.length == 1 && subtotal != null) return money(subtotal);
       return porDefinir;
     }
 
@@ -247,6 +250,13 @@ class ServiceNoteTicket {
             ],
             punteada(),
 
+            // ── Subtotal y descuento ──
+            if (descuento > 0) ...[
+              importe('Subtotal', money(subtotal!)),
+              // Guion normal: la fuente del PDF no trae el signo menos (−).
+              importe('Descuento', '-${money(descuento)}'),
+              pw.SizedBox(height: 2),
+            ],
             // ── Total ──
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,

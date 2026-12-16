@@ -8,6 +8,7 @@ import '../../data/local/database.dart';
 import '../../data/repositories/sales_repository.dart';
 import '../../data/repositories/service_note_repository.dart';
 import '../../services/auth_controller.dart';
+import 'discount_input.dart';
 import 'pdf_actions.dart';
 import 'service_note_ticket.dart';
 import 'ticket_service.dart';
@@ -70,12 +71,17 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
     return _repo.all();
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() {
+    final f = _load();
+    setState(() {
+      _future = f;
+    });
+  }
 
   ServicePayment _pagoDe(ServiceNote n) => servicePayment(
     settled: n.saleId != null,
     paidCents: _paid[n.id] ?? 0,
-    totalCents: n.priceCents,
+    totalCents: serviceNoteNetTotal(n),
   );
 
   /// Píldora del estado: verde pagado, azul con abono, neutra pendiente.
@@ -133,18 +139,54 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
   }
 
   Future<void> _new() async {
-    final note = await showModalBottomSheet<ServiceNote>(
+    final r = await showModalBottomSheet<_NoteFormResult>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _ServiceNoteForm(repo: _repo),
     );
-    if (note == null) return;
+    if (r == null) return;
+    // El anticipo se captura en el mismo formulario (opcional). Entra al corte
+    // como venta directa, ligado a la nota.
+    if (r.anticipoCents > 0) {
+      await _cobrarAnticipo(r.note, r.anticipoCents, r.anticipoMethod);
+    }
     _reload();
-    if (!mounted) return;
-    // Al dejar la pieza se puede dejar anticipo. "Sin anticipo" sigue al
-    // papel: la nota sale como PENDIENTE DE PAGO.
-    await _recibirPago(note, finalPago: false, alCrear: true);
-    if (mounted) await _printNote(note);
+    if (mounted) await _printNote(r.note);
+  }
+
+  /// Registra el anticipo capturado al crear la nota. Si cubre todo lo que se
+  /// cobra, la nota queda pagada.
+  Future<void> _cobrarAnticipo(
+    ServiceNote note,
+    int cents,
+    PaymentMethod method,
+  ) async {
+    final locId = await _locationId();
+    if (locId == null) {
+      _toast('Falta configurar la sucursal: el anticipo no se registró');
+      return;
+    }
+    final neto = serviceNoteNetTotal(note);
+    try {
+      final result = await _sales.sellDirect(
+        cashier: _actor,
+        locationId: locId,
+        amountCents: cents,
+        payments: [PaymentInput(method, cents)],
+        description:
+            'Anticipo servicio ${note.folio}: '
+            '${serviceItemsSummary(serviceNoteItems(note))} — '
+            '${note.customerName}',
+      );
+      await _repo.addPayment(
+        note.id,
+        saleId: result.saleId,
+        amountCents: cents,
+        settles: neto != null && cents >= neto,
+      );
+    } catch (e) {
+      _toast('La nota se guardó, pero el anticipo no: $e');
+    }
   }
 
   /// Recibe dinero por la nota. [finalPago]: es el cobro al recoger (propone lo
@@ -227,6 +269,7 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
       final piezas = serviceNoteItems(note);
       final porPieza =
           pagoPrevio.paidCents == 0 &&
+          note.discountCents == 0 &&
           piezas.every((i) => i.priceCents != null) &&
           serviceItemsTotal(piezas) == input.amountCents;
       await showDocumentActions(
@@ -278,11 +321,11 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
 
   /// Corregir la nota: mismo formulario del alta, con los datos ya puestos.
   Future<void> _editar(ServiceNote note) async {
-    final actualizada = await showModalBottomSheet<ServiceNote>(
+    final actualizada = (await showModalBottomSheet<_NoteFormResult>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _ServiceNoteForm(repo: _repo, note: note),
-    );
+    ))?.note;
     if (actualizada == null) return;
     _reload();
     if (!mounted) return;
@@ -373,11 +416,15 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                       ],
                     ),
                   ),
+                if (note.discountCents > 0 && note.priceCents != null) ...[
+                  _detailRow('Subtotal', money(note.priceCents!)),
+                  _detailRow('Descuento', '−${money(note.discountCents)}'),
+                ],
                 _detailRow(
                   'Total',
-                  note.priceCents == null
+                  serviceNoteNetTotal(note) == null
                       ? 'Por definir'
-                      : money(note.priceCents!),
+                      : money(serviceNoteNetTotal(note)!),
                 ),
                 // Cada anticipo/abono con su fecha, y lo que falta.
                 for (var i = 0; i < pagos.length; i++)
@@ -511,7 +558,9 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                   one.color!,
                 // "Sin precio" a la vista: es lo que hay que acordar antes de
                 // que el cliente vuelva por su pieza.
-                n.priceCents == null ? 'sin precio' : money(n.priceCents!),
+                n.priceCents == null
+                    ? 'sin precio'
+                    : money(serviceNoteNetTotal(n)!),
                 if (pago.status == ServicePayStatus.abono &&
                     pago.remainingCents != null)
                   'resta ${money(pago.remainingCents!)}',
@@ -584,6 +633,19 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
 /// Un solo formulario sirve para **crear y para corregir** ([note] nulo = alta):
 /// son los mismos campos, y tener dos pantallas gemelas garantiza que un día una
 /// se queda sin el campo que se agregó en la otra. Devuelve la nota guardada.
+/// Lo que devuelve el formulario: la nota guardada y, al crearla, el anticipo
+/// que dejó el cliente (0 = sin anticipo).
+class _NoteFormResult {
+  const _NoteFormResult(
+    this.note, {
+    this.anticipoCents = 0,
+    this.anticipoMethod = PaymentMethod.cash,
+  });
+  final ServiceNote note;
+  final int anticipoCents;
+  final PaymentMethod anticipoMethod;
+}
+
 class _ServiceNoteForm extends StatefulWidget {
   const _ServiceNoteForm({required this.repo, this.note});
   final ServiceNoteRepository repo;
@@ -667,6 +729,19 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
       : null;
 
   late DateTime? _delivery = _n?.deliveryDate;
+
+  // Descuento en $ o % (se guarda en pesos). Al corregir, entra en pesos.
+  late final _discount = TextEditingController(
+    text: (_n?.discountCents ?? 0) > 0
+        ? (_n!.discountCents / 100).toStringAsFixed(2)
+        : '',
+  );
+  bool _discountPercent = false;
+
+  // Anticipo opcional, solo al crear (después se abona desde el detalle).
+  final _anticipo = TextEditingController();
+  PaymentMethod _anticipoMethod = PaymentMethod.cash;
+
   bool _saving = false;
   String? _error;
 
@@ -684,6 +759,8 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
     _name.dispose();
     _phone.dispose();
     _notes.dispose();
+    _discount.dispose();
+    _anticipo.dispose();
     for (final it in _items) {
       it.dispose();
     }
@@ -741,6 +818,35 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
       setState(() => _error = 'Agrega al menos una pieza');
       return;
     }
+    final sub = _subtotal;
+    if (_discountPercent && sub == null && _discount.text.trim().isNotEmpty) {
+      setState(
+        () => _error = 'Pon precio a las piezas para usar descuento en %',
+      );
+      return;
+    }
+    if (sub != null &&
+        discountInputError(
+              _discount.text,
+              percent: _discountPercent,
+              grossCents: sub,
+            ) !=
+            null) {
+      setState(() => _error = 'Revisa el descuento');
+      return;
+    }
+    final anticipo = _editando ? 0 : _anticipoCents;
+    if (!_editando &&
+        _anticipo.text.trim().isNotEmpty &&
+        precioEnCentavos(_anticipo.text) == null) {
+      setState(() => _error = 'El anticipo no se entiende');
+      return;
+    }
+    final net = _net;
+    if (net != null && anticipo > net) {
+      setState(() => _error = 'El anticipo no puede pasar del total');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -754,10 +860,13 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
           priceCents: _legacyTotal,
           notes: _notes.text,
           deliveryDate: _delivery,
+          discountCents: _discountCents,
           items: items,
         );
         final v = await widget.repo.byId(_n!.id);
-        if (mounted) Navigator.of(context).pop(v);
+        if (mounted && v != null) {
+          Navigator.of(context).pop(_NoteFormResult(v));
+        }
       } else {
         final nota = await widget.repo.create(
           customerName: name,
@@ -765,9 +874,18 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
           priceCents: _legacyTotal,
           notes: _notes.text,
           deliveryDate: _delivery,
+          discountCents: _discountCents,
           items: items,
         );
-        if (mounted) Navigator.of(context).pop(nota);
+        if (mounted) {
+          Navigator.of(context).pop(
+            _NoteFormResult(
+              nota,
+              anticipoCents: anticipo,
+              anticipoMethod: _anticipoMethod,
+            ),
+          );
+        }
       }
     } catch (e) {
       setState(() {
@@ -792,21 +910,46 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
 
   /// Total en vivo: suma de precio × cantidad de cada pieza. Si alguna pieza no
   /// tiene precio queda "por definir" (misma regla que la nota impresa).
+  int? get _subtotal => serviceItemsTotal([
+    for (final d in _items)
+      ServiceItem(
+        itemType: d.type,
+        priceCents: precioEnCentavos(d.price.text),
+        qty: int.tryParse(d.qty.text.trim()) ?? 1,
+      ),
+  ], fallback: _legacyTotal);
+
+  /// Descuento en centavos. En % necesita el total; en $ se toma tal cual.
+  int get _discountCents {
+    final sub = _subtotal;
+    if (_discountPercent && sub == null) return 0;
+    return discountCentsFromInput(
+      _discount.text,
+      percent: _discountPercent,
+      grossCents: sub ?? 1 << 40,
+    );
+  }
+
+  int? get _net => _subtotal == null
+      ? null
+      : (_subtotal! - _discountCents).clamp(0, _subtotal!);
+
+  int get _anticipoCents => precioEnCentavos(_anticipo.text) ?? 0;
+
   Widget _totalRow() {
-    final items = [
-      for (final d in _items)
-        ServiceItem(
-          itemType: d.type,
-          priceCents: precioEnCentavos(d.price.text),
-          qty: int.tryParse(d.qty.text.trim()) ?? 1,
-        ),
-    ];
-    final total = serviceItemsTotal(items, fallback: _legacyTotal);
+    final sub = _subtotal;
+    final d = _discountCents;
+    final total = sub == null ? null : _net;
     return SurfaceCard(
       child: Row(
         children: [
-          const Expanded(
-            child: Text('Total', style: TextStyle(fontWeight: FontWeight.w800)),
+          Expanded(
+            child: Text(
+              d > 0 && sub != null
+                  ? 'Total  (${money(sub)} − ${money(d)})'
+                  : 'Total',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
           Text(
             total == null ? 'Por definir' : money(total),
@@ -814,6 +957,104 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Descuento con selector $ / % (mismo de Cobrar en Vender).
+  Widget _discountField() {
+    final sub = _subtotal;
+    String? error;
+    if (_discountPercent && sub == null && _discount.text.trim().isNotEmpty) {
+      error = 'Pon precio a las piezas para usar %';
+    } else if (sub != null) {
+      error = discountInputError(
+        _discount.text,
+        percent: _discountPercent,
+        grossCents: sub,
+      );
+    }
+    final d = _discountCents;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            segments: const [
+              ButtonSegment(value: false, label: Text('\$')),
+              ButtonSegment(value: true, label: Text('%')),
+            ],
+            selected: {_discountPercent},
+            onSelectionChanged: (v) => setState(() {
+              _discountPercent = v.first;
+              _discount.text = '';
+            }),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: TextField(
+            controller: _discount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Descuento (opcional)',
+              prefixText: _discountPercent ? null : '\$',
+              suffixText: _discountPercent ? '%' : null,
+              errorText: error,
+              helperText: error == null && d > 0 && _discountPercent
+                  ? '= −${money(d)}'
+                  : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Anticipo opcional: monto y cómo pagó. Entra al corte al crear la nota.
+  Widget _anticipoField() {
+    final net = _net;
+    final a = _anticipoCents;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _anticipo,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: 'Anticipo (opcional)',
+            prefixText: '\$',
+            helperText: a > 0 && net != null
+                ? 'Resta ${money((net - a).clamp(0, net))}'
+                : 'Vacío = sin anticipo',
+          ),
+        ),
+        if (a > 0) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final m in const [
+                PaymentMethod.cash,
+                PaymentMethod.card,
+                PaymentMethod.transfer,
+              ])
+                ChoiceChip(
+                  label: Text(_paymentLabel(m)),
+                  selected: _anticipoMethod == m,
+                  onSelected: (_) => setState(() => _anticipoMethod = m),
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 
@@ -1003,7 +1244,10 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
               label: const Text('Agregar pieza'),
             ),
             _titulo('TOTAL DEL SERVICIO'),
+            _discountField(),
+            const SizedBox(height: 8),
             _totalRow(),
+            if (!_editando) ...[_titulo('ANTICIPO'), _anticipoField()],
             _titulo('FECHA DE ENTREGA'),
             _deliveryField(),
             _titulo('NOTAS ADICIONALES'),

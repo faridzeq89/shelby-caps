@@ -521,6 +521,10 @@ class ServiceNotes extends Table {
   /// Fecha prometida de entrega de las piezas (solo el día). Nulo = sin fecha.
   /// Va impresa en la nota, como en el ticket de referencia del cliente.
   DateTimeColumn get deliveryDate => dateTime().nullable()();
+
+  /// Descuento sobre el total cotizado, en centavos (el cajero lo escribe en
+  /// pesos o en %, se guarda en pesos). Lo que se cobra es total − descuento.
+  IntColumn get discountCents => integer().withDefault(const Constant(0))();
   TextColumn get saleId => text().nullable().references(Sales, #id)();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }

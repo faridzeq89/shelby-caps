@@ -115,6 +115,14 @@ int? serviceItemsTotal(List<ServiceItem> items, {int? fallback}) {
   return items.fold<int>(0, (s, i) => s + i.lineTotalCents!);
 }
 
+/// Lo que se cobra por la nota: total cotizado menos el descuento. Nulo si el
+/// total está por definir.
+int? serviceNoteNetTotal(ServiceNote note) {
+  final t = note.priceCents;
+  if (t == null) return null;
+  return (t - note.discountCents).clamp(0, t);
+}
+
 /// Estado de pago de una nota, como se imprime en el papel del cliente.
 enum ServicePayStatus {
   pendiente('PENDIENTE DE PAGO'),
@@ -207,6 +215,7 @@ class ServiceNoteRepository {
     int? priceCents,
     String? notes,
     DateTime? deliveryDate,
+    int discountCents = 0,
   }) {
     final first = items.first;
     final totalQty = items.fold<int>(0, (s, i) => s + (i.qty < 1 ? 1 : i.qty));
@@ -228,6 +237,7 @@ class ServiceNoteRepository {
             : DateTime(deliveryDate.year, deliveryDate.month, deliveryDate.day),
       ),
       itemsJson: Value(jsonEncode(items.map((e) => e.toJson()).toList())),
+      discountCents: Value(discountCents < 0 ? 0 : discountCents),
     );
   }
 
@@ -237,6 +247,7 @@ class ServiceNoteRepository {
     int? priceCents,
     String? notes,
     DateTime? deliveryDate,
+    int discountCents = 0,
     required List<ServiceItem> items,
   }) async {
     assert(items.isNotEmpty, 'Una nota necesita al menos una pieza');
@@ -251,6 +262,7 @@ class ServiceNoteRepository {
             priceCents: priceCents,
             notes: notes,
             deliveryDate: deliveryDate,
+            discountCents: discountCents,
           ).copyWith(folio: Value(folio)),
         );
     return (_db.select(
@@ -269,6 +281,7 @@ class ServiceNoteRepository {
     int? priceCents,
     String? notes,
     DateTime? deliveryDate,
+    int discountCents = 0,
     required List<ServiceItem> items,
   }) async {
     await (_db.update(
@@ -281,6 +294,7 @@ class ServiceNoteRepository {
         priceCents: priceCents,
         notes: notes,
         deliveryDate: deliveryDate,
+        discountCents: discountCents,
       ),
     );
   }
@@ -335,7 +349,7 @@ class ServiceNoteRepository {
     return servicePayment(
       settled: note.saleId != null,
       paidCents: paid,
-      totalCents: note.priceCents,
+      totalCents: serviceNoteNetTotal(note),
     );
   }
 

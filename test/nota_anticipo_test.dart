@@ -158,10 +158,13 @@ void main() {
       final loc = await location();
       final n = await notes.create(
         customerName: 'Ana',
+        discountCents: 5000,
         items: const [
           ServiceItem(itemType: ServiceItemType.tenis, priceCents: 50000),
         ],
       );
+      expect(serviceNoteNetTotal(n), 45000);
+      expect((await notes.paymentOf(n)).remainingCents, 45000);
       await notes.addPayment(
         n.id,
         saleId: await cobro(c, loc, 20000),

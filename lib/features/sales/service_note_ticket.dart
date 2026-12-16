@@ -90,6 +90,7 @@ class ServiceNoteTicket {
         payment ??
         servicePayment(
           settled: note.saleId != null,
+          cancelled: note.cancelledAt != null,
           paidCents: 0,
           totalCents: serviceNoteNetTotal(note),
         );

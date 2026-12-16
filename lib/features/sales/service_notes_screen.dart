@@ -80,6 +80,7 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
 
   ServicePayment _pagoDe(ServiceNote n) => servicePayment(
     settled: n.saleId != null,
+    cancelled: n.cancelledAt != null,
     paidCents: _paid[n.id] ?? 0,
     totalCents: serviceNoteNetTotal(n),
   );
@@ -90,11 +91,13 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
       ServicePayStatus.pagado => 'Pagado',
       ServicePayStatus.abono => 'Abono',
       ServicePayStatus.pendiente => 'Pendiente',
+      ServicePayStatus.cancelada => 'Cancelada',
     },
     color: switch (p.status) {
       ServicePayStatus.pagado => AppColors.success,
       ServicePayStatus.abono => AppColors.info,
       ServicePayStatus.pendiente => null,
+      ServicePayStatus.cancelada => AppColors.danger,
     },
   );
 
@@ -338,6 +341,7 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
     final theme = Theme.of(context);
     final df = DateFormat('dd/MM/yyyy HH:mm');
     final pagada = note.saleId != null;
+    final cancelada = note.cancelledAt != null;
     final pago = await _repo.paymentOf(note);
     final pagos = await _repo.payments(note.id);
     if (!mounted) return;
@@ -429,12 +433,20 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                 // Cada anticipo/abono con su fecha, y lo que falta.
                 for (var i = 0; i < pagos.length; i++)
                   _detailRow(
-                    pagada && i == pagos.length - 1
+                    pagos[i].amountCents < 0
+                        ? 'Devuelto'
+                        : pagada && i == pagos.length - 1
                         ? 'Pago'
                         : (i == 0 ? 'Anticipo' : 'Abono'),
-                    '${money(pagos[i].amountCents)}  ·  '
+                    '${pagos[i].amountCents < 0 ? '-' : ''}'
+                    '${money(pagos[i].amountCents.abs())}  ·  '
                     '${df.format(pagos[i].createdAt)}',
                   ),
+                if (cancelada) ...[
+                  _detailRow('Cancelada', df.format(note.cancelledAt!)),
+                  if (note.cancelReason != null)
+                    _detailRow('Motivo', note.cancelReason!),
+                ],
                 if (pago.status == ServicePayStatus.abono)
                   _detailRow(
                     'Resta',
@@ -445,7 +457,7 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                 if (note.notes != null && note.notes!.isNotEmpty)
                   _detailRow('Notas', note.notes!),
                 const SizedBox(height: 16),
-                if (!pagada) ...[
+                if (!pagada && !cancelada) ...[
                   FilledButton.icon(
                     onPressed: () {
                       Navigator.of(sheetCtx).pop();
@@ -474,15 +486,17 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                 // Se puede corregir incluso ya cobrada: el precio o la nota del
                 // estado de la pieza se capturan con el cliente enfrente y se
                 // equivocan; volver a capturar la nota perdería su folio.
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.of(sheetCtx).pop();
-                    _editar(note);
-                  },
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Corregir la nota'),
-                ),
-                const SizedBox(height: 8),
+                if (!cancelada) ...[
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      _editar(note);
+                    },
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Corregir la nota'),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 OutlinedButton.icon(
                   onPressed: () {
                     Navigator.of(sheetCtx).pop();
@@ -491,12 +505,99 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                   icon: const Icon(Icons.ios_share),
                   label: const Text('Reimprimir / compartir nota'),
                 ),
+                // Una nota ya cobrada completa no se cancela aquí: eso es una
+                // devolución de la venta, desde el historial.
+                if (!cancelada && !pagada) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    key: const Key('cancelar-nota'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                    ),
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      _cancelar(note, pago);
+                    },
+                    icon: const Icon(Icons.cancel_outlined),
+                    label: const Text('Cancelar nota'),
+                  ),
+                ],
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// Cancela la nota. Con anticipo, avisa cuánto se devuelve: sale del corte
+  /// de HOY (no del día en que lo dejaron). Sin anticipo solo se marca.
+  Future<void> _cancelar(ServiceNote note, ServicePayment pago) async {
+    final motivo = TextEditingController();
+    final devuelve = pago.paidCents;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('¿Cancelar la nota ${note.folio}?'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                devuelve > 0
+                    ? 'El cliente dejó ${money(devuelve)}. Se le devuelve y se '
+                          'resta del corte de hoy.'
+                    : 'No dejó anticipo: solo se cancela la nota.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: motivo,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Motivo (opcional)',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('No'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(devuelve > 0 ? 'Cancelar y devolver' : 'Cancelar nota'),
+          ),
+        ],
+      ),
+    );
+    final reason = motivo.text;
+    motivo.dispose();
+    if (ok != true) return;
+    final locId = await _locationId();
+    if (locId == null) {
+      _toast('Falta configurar la sucursal');
+      return;
+    }
+    try {
+      final devuelto = await _repo.cancel(
+        note.id,
+        actor: _actor,
+        locationId: locId,
+        reason: reason,
+      );
+      _toast(
+        devuelto > 0
+            ? 'Nota cancelada. Devuelve ${money(devuelto)} al cliente.'
+            : 'Nota cancelada.',
+      );
+    } catch (e) {
+      _toast('No se pudo cancelar: $e');
+    }
+    _reload();
   }
 
   Widget _detailRow(String label, String value) => Padding(

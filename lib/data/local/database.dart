@@ -64,7 +64,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
 
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => 24;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -194,6 +194,10 @@ class AppDatabase extends _$AppDatabase {
         // v22 → v23: descuento en la nota de servicio.
         await _addServiceDiscountIfMissing(m);
       }
+      if (from < 24) {
+        // v23 → v24: cancelar notas de servicio.
+        await _addServiceCancelIfMissing(m);
+      }
       await _createExtras();
     },
     beforeOpen: (details) async {
@@ -285,6 +289,19 @@ class AppDatabase extends _$AppDatabase {
 
   /// Agrega `service_notes.delivery_date` solo si aún no existe. Idempotente.
   /// Agrega `service_notes.discount_cents` solo si aún no existe. Idempotente.
+  /// Agrega `cancelled_at` y `cancel_reason` a `service_notes`. Idempotente.
+  Future<void> _addServiceCancelIfMissing(Migrator m) async {
+    final info = await customSelect("PRAGMA table_info('service_notes')").get();
+    final cols = {for (final r in info) r.read<String>('name')};
+    if (cols.isEmpty) return;
+    if (!cols.contains('cancelled_at')) {
+      await m.addColumn(serviceNotes, serviceNotes.cancelledAt);
+    }
+    if (!cols.contains('cancel_reason')) {
+      await m.addColumn(serviceNotes, serviceNotes.cancelReason);
+    }
+  }
+
   Future<void> _addServiceDiscountIfMissing(Migrator m) async {
     final info = await customSelect("PRAGMA table_info('service_notes')").get();
     final cols = {for (final r in info) r.read<String>('name')};

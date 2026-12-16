@@ -1445,3 +1445,18 @@ pueda dejar anticipo. Esquema **v22**: tabla `service_note_payments` (`note_id`,
   `test/nota_formulario_test.dart` llena el formulario de verdad.
 - **Trampa de PDF:** la fuente del ticket no trae el signo menos "−" (sale un
   cuadro). En PDFs usar guion normal "-".
+
+## Cancelar notas de servicio (2026-12-15, en `main`)
+Esquema **v24**: `service_notes.cancelled_at` / `cancel_reason`. Detalle de la nota →
+**Cancelar nota** (solo si no está cobrada completa; gerente/dueño, misma regla que
+cancelar venta). La nota no se borra: queda **CANCELADA** con fecha y motivo, sale de
+Pedidos, de "Por atender" y de `pendingCount`.
+- **Sin anticipo** solo se marca. **Con anticipo** se devuelve con
+  `SalesRepository.refundDirect`: una venta de **hoy** sin líneas, total y pagos en
+  negativo, por el mismo método por el que entró. Así sale del corte y de las ventas
+  **del día en que se cancela**; la venta del anticipo se queda intacta en su día (pedido
+  explícito del dueño). El reembolso se liga a la nota como pago negativo (lo pagado
+  queda en 0).
+- `cancelSale` rechaza folios con total negativo: cancelar un reembolso volvería a meter
+  el dinero a la caja.
+- `test/nota_cancelar_test.dart`.

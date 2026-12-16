@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../core/permissions.dart';
 import '../local/database.dart';
+import 'sales_repository.dart';
 
 /// Nombre del servicio que se imprime cuando la pieza no trae otro. Hoy el
 /// negocio solo hace limpieza; el campo es libre por si algún día cobra otra
@@ -127,7 +129,8 @@ int? serviceNoteNetTotal(ServiceNote note) {
 enum ServicePayStatus {
   pendiente('PENDIENTE DE PAGO'),
   abono('ABONO'),
-  pagado('PAGADO');
+  pagado('PAGADO'),
+  cancelada('CANCELADA');
 
   const ServicePayStatus(this.label);
   final String label;
@@ -150,7 +153,8 @@ class ServicePayment {
   final int? totalCents;
 
   /// Lo que falta. Nulo si el total está por definir; nunca negativo.
-  int? get remainingCents => status == ServicePayStatus.pagado
+  int? get remainingCents =>
+      status == ServicePayStatus.pagado || status == ServicePayStatus.cancelada
       ? 0
       : totalCents == null
       ? null
@@ -162,12 +166,16 @@ class ServicePayment {
 ///   abonos se cobraban completas de una vez, así que también caen aquí.
 /// - Abono: hay dinero recibido pero no el pago final.
 /// - Pendiente de pago: no se ha recibido nada.
+/// - Cancelada gana sobre todo lo demás.
 ServicePayment servicePayment({
   required bool settled,
   required int paidCents,
   required int? totalCents,
+  bool cancelled = false,
 }) => ServicePayment(
-  status: settled
+  status: cancelled
+      ? ServicePayStatus.cancelada
+      : settled
       ? ServicePayStatus.pagado
       : paidCents > 0
       ? ServicePayStatus.abono
@@ -190,7 +198,10 @@ class ServiceNoteRepository {
     final row =
         await (_db.selectOnly(_db.serviceNotes)
               ..addColumns([n])
-              ..where(_db.serviceNotes.saleId.isNull()))
+              ..where(
+                _db.serviceNotes.saleId.isNull() &
+                    _db.serviceNotes.cancelledAt.isNull(),
+              ))
             .getSingle();
     return row.read(n) ?? 0;
   }
@@ -348,10 +359,99 @@ class ServiceNoteRepository {
     )).fold<int>(0, (s, p) => s + p.amountCents);
     return servicePayment(
       settled: note.saleId != null,
+      cancelled: note.cancelledAt != null,
       paidCents: paid,
       totalCents: serviceNoteNetTotal(note),
     );
   }
+
+  /// Cancela la nota. No se borra: queda marcada con fecha y motivo, y deja de
+  /// estar pendiente. Si el cliente dejó dinero, se le devuelve con un
+  /// reembolso **de hoy** por cada forma de pago (sale del corte del día en que
+  /// se cancela, no del día en que pagó). Sin dinero, solo se marca.
+  /// Devuelve lo reembolsado (0 si no había nada).
+  Future<int> cancel(
+    int noteId, {
+    required Profile actor,
+    required int locationId,
+    String? reason,
+  }) => _db.transaction(() async {
+    if (!Permissions.canCancelSale(actor.role)) {
+      throw PermissionException('Solo gerente o dueño pueden cancelar notas');
+    }
+    final note = await byId(noteId);
+    if (note == null) throw StateError('La nota no existe');
+    if (note.cancelledAt != null) return 0;
+
+    // Lo recibido por método, solo de ventas vigentes (una venta de anticipo
+    // ya cancelada en el historial no se vuelve a devolver).
+    final rows =
+        await (_db.select(_db.serviceNotePayments).join([
+              innerJoin(
+                _db.sales,
+                _db.sales.id.equalsExp(_db.serviceNotePayments.saleId),
+              ),
+              innerJoin(
+                _db.payments,
+                _db.payments.saleId.equalsExp(_db.sales.id),
+              ),
+            ])..where(
+              _db.serviceNotePayments.noteId.equals(noteId) &
+                  _db.sales.status.equalsValue(SaleStatus.completed),
+            ))
+            .get();
+    final porMetodo = <PaymentMethod, int>{};
+    for (final r in rows) {
+      final p = r.readTable(_db.payments);
+      porMetodo[p.method] = (porMetodo[p.method] ?? 0) + p.amountCents;
+    }
+    final total = porMetodo.values.fold<int>(0, (s, v) => s + v);
+
+    if (total > 0) {
+      final ref = await SalesRepository(_db).refundDirect(
+        actor: actor,
+        locationId: locationId,
+        refunds: [
+          for (final e in porMetodo.entries)
+            if (e.value > 0) PaymentInput(e.key, e.value),
+        ],
+        description:
+            'Reembolso nota cancelada ${note.folio} — '
+            '${note.customerName}',
+      );
+      // El reembolso cuenta en negativo: lo pagado de la nota queda en cero.
+      await _db
+          .into(_db.serviceNotePayments)
+          .insert(
+            ServiceNotePaymentsCompanion.insert(
+              noteId: noteId,
+              saleId: ref.saleId,
+              amountCents: -total,
+            ),
+          );
+    }
+
+    await (_db.update(
+      _db.serviceNotes,
+    )..where((t) => t.id.equals(noteId))).write(
+      ServiceNotesCompanion(
+        cancelledAt: Value(DateTime.now()),
+        cancelReason: Value(_limpio(reason)),
+      ),
+    );
+    await _db
+        .into(_db.auditLog)
+        .insert(
+          AuditLogCompanion.insert(
+            userId: Value(actor.id),
+            action: 'cancel_service_note',
+            entityType: 'service_note',
+            entityId: Value(note.folio),
+            detail: Value('reembolso=$total; ${reason ?? ''}'),
+          ),
+        );
+    return total;
+  });
 
   /// Lo pagado por cada nota (las que no tienen pagos no aparecen). Una sola
   /// consulta para la lista.

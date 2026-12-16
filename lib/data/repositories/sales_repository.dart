@@ -431,6 +431,52 @@ class SalesRepository {
     });
   }
 
+  /// Reembolso con fecha de **hoy**: una venta sin líneas con total y pagos en
+  /// negativo. Así el dinero sale del corte y de las ventas del día en que se
+  /// devuelve, sin tocar la venta original (que se queda en su día). Cada
+  /// [refunds] va en positivo y por método (lo que salió en efectivo, tarjeta…).
+  /// No participa en transacción propia si ya hay una abierta (drift anida).
+  Future<({String saleId, String folio})> refundDirect({
+    required Profile actor,
+    required int locationId,
+    required List<PaymentInput> refunds,
+    required String description,
+  }) async {
+    final total = refunds.fold<int>(0, (s, p) => s + p.amountCents);
+    if (total <= 0) throw ArgumentError('El reembolso debe ser mayor a 0');
+    final saleId = _uuid.v4();
+    final prefix = await _devicePrefix();
+    return _db.transaction(() async {
+      final folio = await _nextFolio(prefix);
+      await _db.into(_db.sales).insert(SalesCompanion.insert(
+            id: saleId,
+            folio: folio,
+            locationId: locationId,
+            cashierId: actor.id,
+            status: SaleStatus.completed,
+            subtotalCents: -total,
+            taxCents: 0,
+            totalCents: -total,
+            notes: Value(description),
+          ));
+      for (final p in refunds.where((p) => p.amountCents > 0)) {
+        await _db.into(_db.payments).insert(PaymentsCompanion.insert(
+            saleId: saleId,
+            method: p.method,
+            amountCents: -p.amountCents,
+            cashierId: actor.id));
+      }
+      await _db.into(_db.auditLog).insert(AuditLogCompanion.insert(
+            userId: Value(actor.id),
+            action: 'refund_direct',
+            entityType: 'sale',
+            entityId: Value(saleId),
+            detail: Value('$total; $description'),
+          ));
+      return (saleId: saleId, folio: folio);
+    });
+  }
+
   /// Cancela una venta: **no borra la fila** (queda `cancelled`), devuelve el
   /// stock con movimientos `returned` y lo registra en `audit_log`. El folio se
   /// conserva porque hay un ticket impreso en la calle con ese número, y el
@@ -460,6 +506,11 @@ class SalesRepository {
             ..where((t) => t.id.equals(saleId)))
           .getSingle();
       if (sale.status == SaleStatus.cancelled) return;
+      if (sale.totalCents < 0) {
+        throw StateError(
+            'Este folio es un reembolso. Cancelarlo volvería a meter ese dinero '
+            'a la caja; no se puede.');
+      }
       if (sale.status != SaleStatus.completed) {
         throw StateError(switch (sale.status) {
           SaleStatus.layaway =>

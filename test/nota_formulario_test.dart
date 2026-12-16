@@ -111,4 +111,42 @@ void main() {
     expect(find.text('El anticipo no puede pasar del total'), findsOneWidget);
     expect(await ServiceNoteRepository(db).all(), isEmpty);
   });
+
+  testWidgets('Cancelar nota desde el detalle la deja CANCELADA', (
+    tester,
+  ) async {
+    final repo = ServiceNoteRepository(db);
+    final n = await repo.create(
+      customerName: 'Luis',
+      items: const [ServiceItem(itemType: ServiceItemType.tenis)],
+    );
+    tester.view.physicalSize = const Size(700, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final auth = AuthController(db);
+    await auth.loginWithPin('5678');
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<AppDatabase>.value(value: db),
+          ChangeNotifierProvider<AuthController>.value(value: auth),
+        ],
+        child: MaterialApp(home: ServiceNotesScreen(abrir: n.id)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('cancelar-nota')));
+    await tester.tap(find.byKey(const Key('cancelar-nota')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No dejó anticipo: solo se cancela la nota.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Cancelar nota'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect((await repo.byId(n.id))!.cancelledAt, isNotNull);
+    expect(find.text('Cancelada'), findsWidgets);
+  });
 }

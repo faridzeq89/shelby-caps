@@ -90,6 +90,7 @@ class PedidosHubScreenState extends State<PedidosHubScreen> {
     final abonado = await notasRepo.paidByNote();
     for (final n in await notasRepo.all()) {
       if (n.saleId != null) continue; // ya cobrada: va al historial
+      if (n.cancelledAt != null) continue; // cancelada: ya no está en curso
       final pagado = abonado[n.id] ?? 0;
       // Con anticipo, lo que importa al entregar es lo que falta.
       final neto = serviceNoteNetTotal(n);

@@ -525,6 +525,11 @@ class ServiceNotes extends Table {
   /// Descuento sobre el total cotizado, en centavos (el cajero lo escribe en
   /// pesos o en %, se guarda en pesos). Lo que se cobra es total − descuento.
   IntColumn get discountCents => integer().withDefault(const Constant(0))();
+
+  /// Cancelada: cuándo y por qué. Nula = vigente. Una nota cancelada no se
+  /// borra (el folio es el papel del cliente); solo deja de estar pendiente.
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
+  TextColumn get cancelReason => text().nullable()();
   TextColumn get saleId => text().nullable().references(Sales, #id)();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }

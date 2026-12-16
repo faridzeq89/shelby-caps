@@ -51,26 +51,27 @@ class ServiceItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'type': itemType.name,
-        if (_clean(service) != null) 'service': _clean(service),
-        if (priceCents != null) 'price': priceCents,
-        if (_clean(brand) != null) 'brand': _clean(brand),
-        if (_clean(size) != null) 'size': _clean(size),
-        if (_clean(color) != null) 'color': _clean(color),
-        'qty': qty < 1 ? 1 : qty,
-      };
+    'type': itemType.name,
+    if (_clean(service) != null) 'service': _clean(service),
+    if (priceCents != null) 'price': priceCents,
+    if (_clean(brand) != null) 'brand': _clean(brand),
+    if (_clean(size) != null) 'size': _clean(size),
+    if (_clean(color) != null) 'color': _clean(color),
+    'qty': qty < 1 ? 1 : qty,
+  };
 
   factory ServiceItem.fromJson(Map<String, dynamic> j) => ServiceItem(
-        itemType: ServiceItemType.values.firstWhere(
-            (t) => t.name == j['type'],
-            orElse: () => ServiceItemType.tenis),
-        service: _clean(j['service'] as String?),
-        priceCents: (j['price'] as num?)?.toInt(),
-        brand: _clean(j['brand'] as String?),
-        size: _clean(j['size'] as String?),
-        color: _clean(j['color'] as String?),
-        qty: (j['qty'] as num?)?.toInt() ?? 1,
-      );
+    itemType: ServiceItemType.values.firstWhere(
+      (t) => t.name == j['type'],
+      orElse: () => ServiceItemType.tenis,
+    ),
+    service: _clean(j['service'] as String?),
+    priceCents: (j['price'] as num?)?.toInt(),
+    brand: _clean(j['brand'] as String?),
+    size: _clean(j['size'] as String?),
+    color: _clean(j['color'] as String?),
+    qty: (j['qty'] as num?)?.toInt() ?? 1,
+  );
 }
 
 /// Las piezas de una nota. Si trae `items_json` lo usa; si no (nota vieja de una
@@ -114,6 +115,59 @@ int? serviceItemsTotal(List<ServiceItem> items, {int? fallback}) {
   return items.fold<int>(0, (s, i) => s + i.lineTotalCents!);
 }
 
+/// Estado de pago de una nota, como se imprime en el papel del cliente.
+enum ServicePayStatus {
+  pendiente('PENDIENTE DE PAGO'),
+  abono('ABONO'),
+  pagado('PAGADO');
+
+  const ServicePayStatus(this.label);
+  final String label;
+}
+
+/// Cuánto se ha pagado de una nota y cuánto resta.
+class ServicePayment {
+  const ServicePayment({
+    required this.status,
+    required this.paidCents,
+    required this.totalCents,
+  });
+
+  final ServicePayStatus status;
+
+  /// Suma de anticipo, abonos y pago final.
+  final int paidCents;
+
+  /// Total cotizado. Nulo = por definir.
+  final int? totalCents;
+
+  /// Lo que falta. Nulo si el total está por definir; nunca negativo.
+  int? get remainingCents => status == ServicePayStatus.pagado
+      ? 0
+      : totalCents == null
+      ? null
+      : (totalCents! - paidCents).clamp(0, totalCents!);
+}
+
+/// La regla del estado, sin base, para probarla sola:
+/// - Pagado: ya se hizo el pago final ([settled]). Las notas de antes de los
+///   abonos se cobraban completas de una vez, así que también caen aquí.
+/// - Abono: hay dinero recibido pero no el pago final.
+/// - Pendiente de pago: no se ha recibido nada.
+ServicePayment servicePayment({
+  required bool settled,
+  required int paidCents,
+  required int? totalCents,
+}) => ServicePayment(
+  status: settled
+      ? ServicePayStatus.pagado
+      : paidCents > 0
+      ? ServicePayStatus.abono
+      : ServicePayStatus.pendiente,
+  paidCents: paidCents,
+  totalCents: totalCents,
+);
+
 /// Notas de servicio (limpieza de tenis/gorra/bolsa): describen el trabajo
 /// recibido, con el **precio cotizado** y las **notas adicionales** del
 /// mostrador. No tocan inventario. El cobro es aparte, por una venta directa
@@ -125,23 +179,24 @@ class ServiceNoteRepository {
   /// Notas sin cobrar (pieza en limpieza o por entregar): "Por atender".
   Future<int> pendingCount() async {
     final n = _db.serviceNotes.id.count();
-    final row = await (_db.selectOnly(_db.serviceNotes)
-          ..addColumns([n])
-          ..where(_db.serviceNotes.saleId.isNull()))
-        .getSingle();
+    final row =
+        await (_db.selectOnly(_db.serviceNotes)
+              ..addColumns([n])
+              ..where(_db.serviceNotes.saleId.isNull()))
+            .getSingle();
     return row.read(n) ?? 0;
   }
 
-  Future<List<ServiceNote>> all() => (_db.select(_db.serviceNotes)
-        ..orderBy([
-          (t) =>
-              OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc)
-        ]))
-      .get();
+  Future<List<ServiceNote>> all() =>
+      (_db.select(_db.serviceNotes)..orderBy([
+            (t) =>
+                OrderingTerm(expression: t.createdAt, mode: OrderingMode.desc),
+          ]))
+          .get();
 
-  Future<ServiceNote?> byId(int id) =>
-      (_db.select(_db.serviceNotes)..where((t) => t.id.equals(id)))
-          .getSingleOrNull();
+  Future<ServiceNote?> byId(int id) => (_db.select(
+    _db.serviceNotes,
+  )..where((t) => t.id.equals(id))).getSingleOrNull();
 
   /// La 1ª pieza y el total de piezas se denormalizan en el encabezado para el
   /// resumen de la lista; la lista completa vive en `items_json`.
@@ -154,8 +209,7 @@ class ServiceNoteRepository {
     DateTime? deliveryDate,
   }) {
     final first = items.first;
-    final totalQty =
-        items.fold<int>(0, (s, i) => s + (i.qty < 1 ? 1 : i.qty));
+    final totalQty = items.fold<int>(0, (s, i) => s + (i.qty < 1 ? 1 : i.qty));
     return ServiceNotesCompanion(
       customerName: Value(customerName.trim()),
       customerPhone: Value(_limpio(customerPhone)),
@@ -168,9 +222,11 @@ class ServiceNoteRepository {
       // cuando ninguna pieza trae precio (captura de un solo total).
       priceCents: Value(serviceItemsTotal(items, fallback: priceCents)),
       notes: Value(_limpio(notes)),
-      deliveryDate: Value(deliveryDate == null
-          ? null
-          : DateTime(deliveryDate.year, deliveryDate.month, deliveryDate.day)),
+      deliveryDate: Value(
+        deliveryDate == null
+            ? null
+            : DateTime(deliveryDate.year, deliveryDate.month, deliveryDate.day),
+      ),
       itemsJson: Value(jsonEncode(items.map((e) => e.toJson()).toList())),
     );
   }
@@ -185,17 +241,21 @@ class ServiceNoteRepository {
   }) async {
     assert(items.isNotEmpty, 'Una nota necesita al menos una pieza');
     final folio = await _db.nextFolio('SV');
-    final id = await _db.into(_db.serviceNotes).insert(
-          _header(items,
-                  customerName: customerName,
-                  customerPhone: customerPhone,
-                  priceCents: priceCents,
-                  notes: notes,
-                  deliveryDate: deliveryDate)
-              .copyWith(folio: Value(folio)),
+    final id = await _db
+        .into(_db.serviceNotes)
+        .insert(
+          _header(
+            items,
+            customerName: customerName,
+            customerPhone: customerPhone,
+            priceCents: priceCents,
+            notes: notes,
+            deliveryDate: deliveryDate,
+          ).copyWith(folio: Value(folio)),
         );
-    return (_db.select(_db.serviceNotes)..where((t) => t.id.equals(id)))
-        .getSingle();
+    return (_db.select(
+      _db.serviceNotes,
+    )..where((t) => t.id.equals(id))).getSingle();
   }
 
   /// Corrige una nota ya creada. Escribe **todo** el formulario tal como quedó
@@ -211,13 +271,18 @@ class ServiceNoteRepository {
     DateTime? deliveryDate,
     required List<ServiceItem> items,
   }) async {
-    await (_db.update(_db.serviceNotes)..where((t) => t.id.equals(noteId)))
-        .write(_header(items,
-            customerName: customerName,
-            customerPhone: customerPhone,
-            priceCents: priceCents,
-            notes: notes,
-            deliveryDate: deliveryDate));
+    await (_db.update(
+      _db.serviceNotes,
+    )..where((t) => t.id.equals(noteId))).write(
+      _header(
+        items,
+        customerName: customerName,
+        customerPhone: customerPhone,
+        priceCents: priceCents,
+        notes: notes,
+        deliveryDate: deliveryDate,
+      ),
+    );
   }
 
   /// Texto vacío se guarda como nulo, no como "": así la nota impresa y el
@@ -230,6 +295,62 @@ class ServiceNoteRepository {
   /// Liga la nota con la venta que la cobró. Sin columna de estado aparte:
   /// pendiente es `saleId == null`, cobrada es `saleId != null`.
   Future<void> markPaid(int noteId, String saleId) =>
-      (_db.update(_db.serviceNotes)..where((t) => t.id.equals(noteId)))
-          .write(ServiceNotesCompanion(saleId: Value(saleId)));
+      (_db.update(_db.serviceNotes)..where((t) => t.id.equals(noteId))).write(
+        ServiceNotesCompanion(saleId: Value(saleId)),
+      );
+
+  /// Registra dinero recibido por la nota (anticipo, abono o pago final). La
+  /// venta ([saleId]) ya existe: es la que mete el dinero al corte. Si
+  /// [settles], es el pago final y la nota queda pagada.
+  Future<void> addPayment(
+    int noteId, {
+    required String saleId,
+    required int amountCents,
+    bool settles = false,
+  }) => _db.transaction(() async {
+    await _db
+        .into(_db.serviceNotePayments)
+        .insert(
+          ServiceNotePaymentsCompanion.insert(
+            noteId: noteId,
+            saleId: saleId,
+            amountCents: amountCents,
+          ),
+        );
+    if (settles) await markPaid(noteId, saleId);
+  });
+
+  /// Pagos de la nota, del más viejo al más nuevo.
+  Future<List<ServiceNotePayment>> payments(int noteId) =>
+      (_db.select(_db.serviceNotePayments)
+            ..where((t) => t.noteId.equals(noteId))
+            ..orderBy([(t) => OrderingTerm(expression: t.id)]))
+          .get();
+
+  /// Estado de pago de una nota.
+  Future<ServicePayment> paymentOf(ServiceNote note) async {
+    final paid = (await payments(
+      note.id,
+    )).fold<int>(0, (s, p) => s + p.amountCents);
+    return servicePayment(
+      settled: note.saleId != null,
+      paidCents: paid,
+      totalCents: note.priceCents,
+    );
+  }
+
+  /// Lo pagado por cada nota (las que no tienen pagos no aparecen). Una sola
+  /// consulta para la lista.
+  Future<Map<int, int>> paidByNote() async {
+    final sum = _db.serviceNotePayments.amountCents.sum();
+    final rows =
+        await (_db.selectOnly(_db.serviceNotePayments)
+              ..addColumns([_db.serviceNotePayments.noteId, sum])
+              ..groupBy([_db.serviceNotePayments.noteId]))
+            .get();
+    return {
+      for (final r in rows)
+        r.read(_db.serviceNotePayments.noteId)!: r.read(sum) ?? 0,
+    };
+  }
 }

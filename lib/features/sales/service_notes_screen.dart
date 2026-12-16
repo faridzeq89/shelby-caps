@@ -13,12 +13,12 @@ import 'service_note_ticket.dart';
 import 'ticket_service.dart';
 
 String _paymentLabel(PaymentMethod m) => switch (m) {
-      PaymentMethod.cash => 'Efectivo',
-      PaymentMethod.card => 'Tarjeta',
-      PaymentMethod.transfer => 'Transferencia',
-      PaymentMethod.creditNote => 'Nota de crédito',
-      PaymentMethod.giftCard => 'Tarjeta de regalo',
-    };
+  PaymentMethod.cash => 'Efectivo',
+  PaymentMethod.card => 'Tarjeta',
+  PaymentMethod.transfer => 'Transferencia',
+  PaymentMethod.creditNote => 'Nota de crédito',
+  PaymentMethod.giftCard => 'Tarjeta de regalo',
+};
 
 /// Lee un precio escrito a mano y lo devuelve en centavos. Vacío => `null`, que
 /// aquí significa **por definir** (la pieza se recibe y el precio se acuerda
@@ -58,11 +58,39 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
   late final AppDatabase _db = context.read<AppDatabase>();
   late final ServiceNoteRepository _repo = ServiceNoteRepository(_db);
   late final SalesRepository _sales = SalesRepository(_db);
-  late Future<List<ServiceNote>> _future = _repo.all();
+  late Future<List<ServiceNote>> _future = _load();
+
+  /// Lo abonado por cada nota (anticipo + abonos), para el estado de la lista.
+  Map<int, int> _paid = {};
 
   Profile get _actor => context.read<AuthController>().currentUser!;
 
-  void _reload() => setState(() => _future = _repo.all());
+  Future<List<ServiceNote>> _load() async {
+    _paid = await _repo.paidByNote();
+    return _repo.all();
+  }
+
+  void _reload() => setState(() => _future = _load());
+
+  ServicePayment _pagoDe(ServiceNote n) => servicePayment(
+    settled: n.saleId != null,
+    paidCents: _paid[n.id] ?? 0,
+    totalCents: n.priceCents,
+  );
+
+  /// Píldora del estado: verde pagado, azul con abono, neutra pendiente.
+  Widget _estadoPill(ServicePayment p) => StatusPill(
+    switch (p.status) {
+      ServicePayStatus.pagado => 'Pagado',
+      ServicePayStatus.abono => 'Abono',
+      ServicePayStatus.pendiente => 'Pendiente',
+    },
+    color: switch (p.status) {
+      ServicePayStatus.pagado => AppColors.success,
+      ServicePayStatus.abono => AppColors.info,
+      ServicePayStatus.pendiente => null,
+    },
+  );
 
   @override
   void initState() {
@@ -91,13 +119,16 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
 
   Future<void> _printNote(ServiceNote note) async {
     final cfg = await TicketConfig.load(_db);
+    // Siempre lo más reciente: el estado de pago cambia con cada abono.
+    final fresh = await _repo.byId(note.id) ?? note;
+    final pago = await _repo.paymentOf(fresh);
     if (!mounted) return;
     await showDocumentActions(
       context,
-      title: 'Nota ${note.folio}',
-      filename: 'nota_${note.folio}',
+      title: 'Nota ${fresh.folio}',
+      filename: 'nota_${fresh.folio}',
       shareHint: 'Dársela o mandársela al cliente para reclamar su pieza',
-      build: (_) => ServiceNoteTicket.build(note, config: cfg),
+      build: (_) => ServiceNoteTicket.build(fresh, config: cfg, payment: pago),
     );
   }
 
@@ -109,31 +140,62 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
     );
     if (note == null) return;
     _reload();
+    if (!mounted) return;
+    // Al dejar la pieza se puede dejar anticipo. "Sin anticipo" sigue al
+    // papel: la nota sale como PENDIENTE DE PAGO.
+    await _recibirPago(note, finalPago: false, alCrear: true);
     if (mounted) await _printNote(note);
   }
 
-  Future<void> _cobrar(ServiceNote note) async {
+  /// Recibe dinero por la nota. [finalPago]: es el cobro al recoger (propone lo
+  /// que resta y deja la nota pagada). Si no, es anticipo o abono; si alcanza
+  /// para cubrir el total, también la deja pagada. Cada pago es una venta
+  /// directa, así que entra al corte del día en que se recibe.
+  ///
+  /// Devuelve si se registró un pago.
+  Future<bool> _recibirPago(
+    ServiceNote note, {
+    required bool finalPago,
+    bool alCrear = false,
+  }) async {
     final locId = await _locationId();
-    if (!mounted) return;
+    if (!mounted) return false;
     if (locId == null) {
       _toast('Falta configurar la sucursal');
-      return;
+      return false;
     }
-    final defaultDesc = 'Servicio ${note.folio}: '
-        '${serviceItemsSummary(serviceNoteItems(note))} — ${note.customerName}';
+    final pagoPrevio = await _repo.paymentOf(note);
+    if (!mounted) return false;
+    final resta = pagoPrevio.remainingCents;
+    final resumen =
+        '${serviceItemsSummary(serviceNoteItems(note))} — '
+        '${note.customerName}';
+    final tipo = finalPago
+        ? null
+        : (pagoPrevio.paidCents == 0 ? 'Anticipo' : 'Abono');
     final input = await showModalBottomSheet<_DirectSaleInput>(
       context: context,
       isScrollControlled: true,
-      // El monto llega ya escrito con el precio cotizado en la nota: es lo que
-      // se le prometió al cliente, y volver a teclearlo es donde se cobra de
-      // más o de menos. Se puede cambiar (un servicio salió más caro de lo
-      // acordado y el cliente aceptó).
       builder: (_) => _DirectSaleForm(
-        defaultDescription: defaultDesc,
-        defaultAmountCents: note.priceCents,
+        title: finalPago
+            ? 'Cobrar servicio'
+            : (alCrear ? '¿Deja anticipo?' : 'Abonar a la nota'),
+        submitLabel: finalPago ? 'Cobrar' : 'Registrar ${tipo!.toLowerCase()}',
+        cancelLabel: alCrear ? 'Sin anticipo' : null,
+        defaultDescription: finalPago
+            ? 'Servicio ${note.folio}: $resumen'
+            : '$tipo servicio ${note.folio}: $resumen',
+        // Al cobrar, llega escrito lo que falta (o lo cotizado si no se ha
+        // abonado nada): volver a teclearlo es donde se cobra de más o de
+        // menos. En un anticipo el monto lo dice el cliente.
+        defaultAmountCents: finalPago ? resta : null,
+        paidCents: pagoPrevio.paidCents,
+        remainingCents: resta,
       ),
     );
-    if (input == null) return;
+    if (input == null) return false;
+    // Un abono que cubre lo que falta salda la nota.
+    final salda = finalPago || (resta != null && input.amountCents >= resta);
     try {
       final result = await _sales.sellDirect(
         cashier: _actor,
@@ -142,17 +204,30 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
         payments: [PaymentInput(input.method, input.amountCents)],
         description: input.description,
       );
-      await _repo.markPaid(note.id, result.saleId);
-      if (!mounted) return;
+      await _repo.addPayment(
+        note.id,
+        saleId: result.saleId,
+        amountCents: input.amountCents,
+        settles: salda,
+      );
+      if (!mounted) return true;
       _reload();
+      // Anticipo o abono sin saldar: lo que el cliente se lleva es su nota con
+      // el estado al día (ABONO, abonado y resta).
+      if (!salda) {
+        _toast('$tipo de ${money(input.amountCents)} registrado');
+        if (!alCrear) await _printNote(note);
+        return true;
+      }
       final cfg = await TicketConfig.load(_db);
-      if (!mounted) return;
-      // Si lo cobrado es exactamente lo cotizado por pieza, el ticket lleva un
-      // renglón por pieza (el cliente ve cuánto costó cada artículo). Si el
-      // monto cambió al cobrar, un solo renglón con la descripción: repartir
-      // la diferencia entre piezas sería inventar precios.
+      if (!mounted) return true;
+      // Si lo cobrado es exactamente lo cotizado por pieza (sin abonos antes),
+      // el ticket lleva un renglón por pieza. Si no, un solo renglón con la
+      // descripción: repartir un pago parcial entre piezas sería inventar.
       final piezas = serviceNoteItems(note);
-      final porPieza = piezas.every((i) => i.priceCents != null) &&
+      final porPieza =
+          pagoPrevio.paidCents == 0 &&
+          piezas.every((i) => i.priceCents != null) &&
           serviceItemsTotal(piezas) == input.amountCents;
       await showDocumentActions(
         context,
@@ -167,7 +242,8 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                 ? [
                     for (final it in piezas)
                       TicketLine(
-                        description: '${it.serviceName} — '
+                        description:
+                            '${it.serviceName} — '
                             '${serviceItemDescription(it)}',
                         qty: it.qty < 1 ? 1 : it.qty,
                         unitPriceCents: it.priceCents!,
@@ -193,8 +269,10 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
           config: cfg,
         ),
       );
+      return true;
     } catch (e) {
       _toast('Error al cobrar: $e');
+      return false;
     }
   }
 
@@ -217,105 +295,157 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
     final theme = Theme.of(context);
     final df = DateFormat('dd/MM/yyyy HH:mm');
     final pagada = note.saleId != null;
+    final pago = await _repo.paymentOf(note);
+    final pagos = await _repo.payments(note.id);
+    if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetCtx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Nota ${note.folio}',
-                        style: theme.textTheme.titleLarge),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Nota ${note.folio}',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                    _estadoPill(pago),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  df.format(note.createdAt),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  StatusPill(pagada ? 'Cobrada' : 'Pendiente',
-                      color: pagada ? AppColors.success : null),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(df.format(note.createdAt),
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-              const Divider(height: 20),
-              _detailRow('Cliente', note.customerName),
-              if (note.customerPhone != null && note.customerPhone!.isNotEmpty)
-                _detailRow('WhatsApp', note.customerPhone!),
-              if (note.deliveryDate != null)
-                _detailRow('Entrega', fechaEntregaLarga(note.deliveryDate!)),
-              const SizedBox(height: 6),
-              // Un renglón por pieza, como en la nota impresa: servicio y precio
-              // arriba, la descripción de la pieza abajo.
-              for (final it in serviceNoteItems(note))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                              child: Text(it.serviceName,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700))),
-                          Text(
+                ),
+                const Divider(height: 20),
+                _detailRow('Cliente', note.customerName),
+                if (note.customerPhone != null &&
+                    note.customerPhone!.isNotEmpty)
+                  _detailRow('WhatsApp', note.customerPhone!),
+                if (note.deliveryDate != null)
+                  _detailRow('Entrega', fechaEntregaLarga(note.deliveryDate!)),
+                const SizedBox(height: 6),
+                // Un renglón por pieza, como en la nota impresa: servicio y precio
+                // arriba, la descripción de la pieza abajo.
+                for (final it in serviceNoteItems(note))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                it.serviceName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
                               it.lineTotalCents == null
                                   ? 'Por definir'
                                   : money(it.lineTotalCents!),
                               style: const TextStyle(
-                                  fontWeight: FontWeight.w700)),
-                        ],
-                      ),
-                      Text(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
                           '${it.qty > 1 ? '${it.qty} × ' : ''}'
                           '${serviceItemDescription(it)}',
                           style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant)),
-                    ],
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              _detailRow('Total',
+                _detailRow(
+                  'Total',
                   note.priceCents == null
                       ? 'Por definir'
-                      : money(note.priceCents!)),
-              if (note.notes != null && note.notes!.isNotEmpty)
-                _detailRow('Notas', note.notes!),
-              const SizedBox(height: 16),
-              if (!pagada)
-                FilledButton.icon(
+                      : money(note.priceCents!),
+                ),
+                // Cada anticipo/abono con su fecha, y lo que falta.
+                for (var i = 0; i < pagos.length; i++)
+                  _detailRow(
+                    pagada && i == pagos.length - 1
+                        ? 'Pago'
+                        : (i == 0 ? 'Anticipo' : 'Abono'),
+                    '${money(pagos[i].amountCents)}  ·  '
+                    '${df.format(pagos[i].createdAt)}',
+                  ),
+                if (pago.status == ServicePayStatus.abono)
+                  _detailRow(
+                    'Resta',
+                    pago.remainingCents == null
+                        ? 'Por definir'
+                        : money(pago.remainingCents!),
+                  ),
+                if (note.notes != null && note.notes!.isNotEmpty)
+                  _detailRow('Notas', note.notes!),
+                const SizedBox(height: 16),
+                if (!pagada) ...[
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      _recibirPago(note, finalPago: true);
+                    },
+                    icon: const Icon(Icons.point_of_sale),
+                    label: Text(
+                      pago.paidCents > 0 && pago.remainingCents != null
+                          ? 'Cobrar lo que resta (${money(pago.remainingCents!)})'
+                          : 'Cobrar',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(sheetCtx).pop();
+                      _recibirPago(note, finalPago: false);
+                    },
+                    icon: const Icon(Icons.savings_outlined),
+                    label: Text(
+                      pago.paidCents == 0 ? 'Dejar anticipo' : 'Abonar',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                // Se puede corregir incluso ya cobrada: el precio o la nota del
+                // estado de la pieza se capturan con el cliente enfrente y se
+                // equivocan; volver a capturar la nota perdería su folio.
+                OutlinedButton.icon(
                   onPressed: () {
                     Navigator.of(sheetCtx).pop();
-                    _cobrar(note);
+                    _editar(note);
                   },
-                  icon: const Icon(Icons.point_of_sale),
-                  label: const Text('Cobrar'),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Corregir la nota'),
                 ),
-              if (!pagada) const SizedBox(height: 8),
-              // Se puede corregir incluso ya cobrada: el precio o la nota del
-              // estado de la pieza se capturan con el cliente enfrente y se
-              // equivocan; volver a capturar la nota perdería su folio.
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.of(sheetCtx).pop();
-                  _editar(note);
-                },
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Corregir la nota'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.of(sheetCtx).pop();
-                  _printNote(note);
-                },
-                icon: const Icon(Icons.ios_share),
-                label: const Text('Reimprimir / compartir nota'),
-              ),
-            ],
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetCtx).pop();
+                    _printNote(note);
+                  },
+                  icon: const Icon(Icons.ios_share),
+                  label: const Text('Reimprimir / compartir nota'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -323,18 +453,20 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
   }
 
   Widget _detailRow(String label, String value) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 70,
-              child: Text(label,
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
-            Expanded(child: Text(value)),
-          ],
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Row(
+      children: [
+        SizedBox(
+          width: 70,
+          child: Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
         ),
-      );
+        Expanded(child: Text(value)),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -357,7 +489,8 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
             return const EmptyState(
               icon: Icons.design_services_outlined,
               title: 'Sin notas de servicio',
-              hint: 'Toca "Nueva nota" al recibir tenis, gorra o bolsa para '
+              hint:
+                  'Toca "Nueva nota" al recibir tenis, gorra o bolsa para '
                   'limpieza.',
             );
           }
@@ -367,7 +500,7 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (_, i) {
               final n = notes[i];
-              final pagada = n.saleId != null;
+              final pago = _pagoDe(n);
               final items = serviceNoteItems(n);
               final one = items.length == 1 ? items.first : null;
               final sub = [
@@ -379,6 +512,9 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                 // "Sin precio" a la vista: es lo que hay que acordar antes de
                 // que el cliente vuelva por su pieza.
                 n.priceCents == null ? 'sin precio' : money(n.priceCents!),
+                if (pago.status == ServicePayStatus.abono &&
+                    pago.remainingCents != null)
+                  'resta ${money(pago.remainingCents!)}',
               ].join(' · ');
               return SurfaceCard(
                 onTap: () => _openDetail(n),
@@ -394,39 +530,43 @@ class _ServiceNotesScreenState extends State<ServiceNotesScreen> {
                               StatusPill(n.folio),
                               const SizedBox(width: 6),
                               Expanded(
-                                child: Text(n.customerName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w800)),
+                                child: Text(
+                                  n.customerName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 4),
-                          Text(sub,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant)),
+                          Text(
+                            sub,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
                           const SizedBox(height: 4),
-                          Text(df.format(n.createdAt),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant)),
+                          Text(
+                            df.format(n.createdAt),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                          ),
                         ],
                       ),
                     ),
-                    StatusPill(pagada ? 'Cobrada' : 'Pendiente',
-                        color: pagada ? AppColors.success : null),
+                    _estadoPill(pago),
                   ],
                 ),
               );
@@ -465,12 +605,12 @@ class _ItemDraft {
     String size = '',
     String color = '',
     int qty = 1,
-  })  : service = TextEditingController(text: service),
-        price = TextEditingController(text: price),
-        brand = TextEditingController(text: brand),
-        size = TextEditingController(text: size),
-        color = TextEditingController(text: color),
-        qty = TextEditingController(text: '$qty');
+  }) : service = TextEditingController(text: service),
+       price = TextEditingController(text: price),
+       brand = TextEditingController(text: brand),
+       size = TextEditingController(text: size),
+       color = TextEditingController(text: color),
+       qty = TextEditingController(text: '$qty');
 
   ServiceItemType type;
 
@@ -521,8 +661,8 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
   /// Total capturado a la antigua (un solo precio por nota, varias piezas). Se
   /// conserva mientras no se le ponga precio a ninguna pieza, para que corregir
   /// una nota vieja no le borre el precio que ya se le dio al cliente.
-  late final int? _legacyTotal = _n != null &&
-          serviceNoteItems(_n!).every((i) => i.priceCents == null)
+  late final int? _legacyTotal =
+      _n != null && serviceNoteItems(_n!).every((i) => i.priceCents == null)
       ? _n!.priceCents
       : null;
 
@@ -569,27 +709,33 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
       final d = _items[i];
       final cantidad = int.tryParse(d.qty.text.trim()) ?? 0;
       if (cantidad < 1) {
-        setState(() => _error =
-            'La cantidad de la pieza ${i + 1} va de 1 en adelante');
+        setState(
+          () => _error = 'La cantidad de la pieza ${i + 1} va de 1 en adelante',
+        );
         return;
       }
       // Vacío = por definir, y así se imprime. Un precio mal escrito sí se
       // reclama: es lo que el cliente va a pagar.
       final precio = precioEnCentavos(d.price.text);
       if (precio == null && d.price.text.trim().isNotEmpty) {
-        setState(() => _error = 'El precio de la pieza ${i + 1} no se '
-            'entiende. Déjalo vacío si aún no lo acuerdas.');
+        setState(
+          () => _error =
+              'El precio de la pieza ${i + 1} no se '
+              'entiende. Déjalo vacío si aún no lo acuerdas.',
+        );
         return;
       }
-      items.add(ServiceItem(
-        itemType: d.type,
-        service: d.service.text,
-        priceCents: precio,
-        brand: d.brand.text,
-        size: d.size.text,
-        color: d.color.text,
-        qty: cantidad,
-      ));
+      items.add(
+        ServiceItem(
+          itemType: d.type,
+          service: d.service.text,
+          priceCents: precio,
+          brand: d.brand.text,
+          size: d.size.text,
+          color: d.color.text,
+          qty: cantidad,
+        ),
+      );
     }
     if (items.isEmpty) {
       setState(() => _error = 'Agrega al menos una pieza');
@@ -632,14 +778,17 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
   }
 
   Widget _titulo(String texto) => Padding(
-        padding: const EdgeInsets.only(top: 14, bottom: 2),
-        child: Text(texto,
-            style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 12.5,
-                letterSpacing: 0.4,
-                color: AppColors.accent)),
-      );
+    padding: const EdgeInsets.only(top: 14, bottom: 2),
+    child: Text(
+      texto,
+      style: TextStyle(
+        fontWeight: FontWeight.w800,
+        fontSize: 12.5,
+        letterSpacing: 0.4,
+        color: AppColors.accent,
+      ),
+    ),
+  );
 
   /// Total en vivo: suma de precio × cantidad de cada pieza. Si alguna pieza no
   /// tiene precio queda "por definir" (misma regla que la nota impresa).
@@ -657,11 +806,12 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
       child: Row(
         children: [
           const Expanded(
-              child: Text('Total',
-                  style: TextStyle(fontWeight: FontWeight.w800))),
-          Text(total == null ? 'Por definir' : money(total),
-              style:
-                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            child: Text('Total', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+          Text(
+            total == null ? 'Por definir' : money(total),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+          ),
         ],
       ),
     );
@@ -677,9 +827,10 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
           const Icon(Icons.event_outlined),
           const SizedBox(width: 12),
           Expanded(
-              child: Text(d == null
-                  ? 'Sin fecha — toca para elegir'
-                  : fechaEntregaLarga(d))),
+            child: Text(
+              d == null ? 'Sin fecha — toca para elegir' : fechaEntregaLarga(d),
+            ),
+          ),
           if (d != null)
             IconButton(
               tooltip: 'Quitar fecha',
@@ -719,8 +870,10 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
             Row(
               children: [
                 Expanded(
-                  child: Text('Pieza ${i + 1}',
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  child: Text(
+                    'Pieza ${i + 1}',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
                 if (_items.length > 1)
                   IconButton(
@@ -753,8 +906,9 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
             const SizedBox(height: 8),
             TextField(
               controller: d.price,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               // Cambia el total en vivo mientras se escribe.
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
@@ -816,8 +970,10 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(_editando ? 'Nota ${_n!.folio}' : 'Nueva nota de servicio',
-                style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              _editando ? 'Nota ${_n!.folio}' : 'Nueva nota de servicio',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             // Los datos del negocio (WhatsApp y ubicación) no se piden aquí: van
             // impresos solos, desde Ajustes → Impresoras y tickets.
             _titulo('DATOS DEL CLIENTE'),
@@ -865,8 +1021,10 @@ class _ServiceNoteFormState extends State<_ServiceNoteForm> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(_error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ],
             const SizedBox(height: 16),
             FilledButton.icon(
@@ -890,12 +1048,28 @@ class _DirectSaleInput {
 
 /// Cobro de una venta directa (sin productos): descripción, monto y método.
 class _DirectSaleForm extends StatefulWidget {
-  const _DirectSaleForm(
-      {required this.defaultDescription, this.defaultAmountCents});
+  const _DirectSaleForm({
+    required this.defaultDescription,
+    this.defaultAmountCents,
+    this.title = 'Cobrar servicio',
+    this.submitLabel = 'Cobrar',
+    this.cancelLabel,
+    this.paidCents = 0,
+    this.remainingCents,
+  });
   final String defaultDescription;
 
-  /// Precio cotizado en la nota, si ya se acordó. Nulo => el campo abre vacío.
+  /// Monto propuesto (lo que resta). Nulo => el campo abre vacío.
   final int? defaultAmountCents;
+  final String title;
+  final String submitLabel;
+
+  /// Botón para salir sin cobrar ("Sin anticipo"). Nulo = no se muestra.
+  final String? cancelLabel;
+
+  /// Lo ya abonado y lo que falta, para mostrarlo arriba del monto.
+  final int paidCents;
+  final int? remainingCents;
 
   @override
   State<_DirectSaleForm> createState() => _DirectSaleFormState();
@@ -904,9 +1078,10 @@ class _DirectSaleForm extends StatefulWidget {
 class _DirectSaleFormState extends State<_DirectSaleForm> {
   late final _desc = TextEditingController(text: widget.defaultDescription);
   late final _amount = TextEditingController(
-      text: widget.defaultAmountCents == null
-          ? ''
-          : (widget.defaultAmountCents! / 100).toStringAsFixed(2));
+    text: widget.defaultAmountCents == null
+        ? ''
+        : (widget.defaultAmountCents! / 100).toStringAsFixed(2),
+  );
   PaymentMethod _method = PaymentMethod.cash;
 
   static const _methods = [
@@ -925,8 +1100,9 @@ class _DirectSaleFormState extends State<_DirectSaleForm> {
   void _submit() {
     final cents = ((double.tryParse(_amount.text.trim()) ?? 0) * 100).round();
     if (cents <= 0 || _desc.text.trim().isEmpty) return;
-    Navigator.of(context)
-        .pop(_DirectSaleInput(_desc.text.trim(), cents, _method));
+    Navigator.of(
+      context,
+    ).pop(_DirectSaleInput(_desc.text.trim(), cents, _method));
   }
 
   @override
@@ -943,7 +1119,21 @@ class _DirectSaleFormState extends State<_DirectSaleForm> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Cobrar servicio', style: Theme.of(context).textTheme.titleLarge),
+            Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+            if (widget.paidCents > 0 || widget.remainingCents != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                [
+                  if (widget.paidCents > 0)
+                    'Abonado ${money(widget.paidCents)}',
+                  if (widget.remainingCents != null)
+                    'Resta ${money(widget.remainingCents!)}',
+                ].join('  ·  '),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _desc,
@@ -953,9 +1143,13 @@ class _DirectSaleFormState extends State<_DirectSaleForm> {
             TextField(
               controller: _amount,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration:
-                  const InputDecoration(labelText: 'Monto', prefixText: '\$'),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Monto',
+                prefixText: '\$',
+              ),
             ),
             const SizedBox(height: 12),
             AppDropdown<PaymentMethod>(
@@ -971,8 +1165,15 @@ class _DirectSaleFormState extends State<_DirectSaleForm> {
             FilledButton.icon(
               onPressed: _submit,
               icon: const Icon(Icons.point_of_sale),
-              label: const Text('Cobrar'),
+              label: Text(widget.submitLabel),
             ),
+            if (widget.cancelLabel != null) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(widget.cancelLabel!),
+              ),
+            ],
           ],
         ),
       ),

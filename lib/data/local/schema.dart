@@ -12,7 +12,15 @@ enum BarcodeSource { supplier, internal }
 /// Tipos de movimiento del ledger de inventario.
 /// `receipt/sale/returned/adjustment/count` afectan `on_hand`.
 /// `reserve/release` afectan `reserved` (apartados), no `on_hand`.
-enum MovementType { receipt, sale, returned, adjustment, reserve, release, count }
+enum MovementType {
+  receipt,
+  sale,
+  returned,
+  adjustment,
+  reserve,
+  release,
+  count,
+}
 
 enum SaleStatus { completed, layaway, cancelled, returned, partialReturn }
 
@@ -514,5 +522,18 @@ class ServiceNotes extends Table {
   /// Va impresa en la nota, como en el ticket de referencia del cliente.
   DateTimeColumn get deliveryDate => dateTime().nullable()();
   TextColumn get saleId => text().nullable().references(Sales, #id)();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Cada dinero recibido por una nota de servicio: el anticipo al dejar la
+/// pieza, los abonos y el pago final. Cada uno es una venta directa (entra al
+/// corte de caja el día que se recibe) y aquí queda ligada a su nota, para
+/// saber cuánto se ha pagado y cuánto resta. La nota se da por pagada cuando
+/// el pago final llena `service_notes.sale_id`.
+class ServiceNotePayments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get noteId => integer().references(ServiceNotes, #id)();
+  TextColumn get saleId => text().references(Sales, #id)();
+  IntColumn get amountCents => integer()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }

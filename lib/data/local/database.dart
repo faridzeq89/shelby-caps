@@ -55,6 +55,7 @@ class VariantStockData {
     GiftCardTransactions,
     Expenses,
     ServiceNotes,
+    ServiceNotePayments,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -63,57 +64,57 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _open());
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
-          await m.createAll();
-          await _createExtras();
-        },
-        // Pasos aditivos e idempotentes: una base en cualquier versión previa
-        // aplica en orden todos los pasos que le faltan.
-        onUpgrade: (m, from, to) async {
-          if (from < 2) {
-            // La v1 solo tenía `profiles` (con el PIN del admin ya cambiado);
-            // se conserva y se crea TODO lo demás con el esquema actual (ya
-            // incluye min_stock e image_path), así que aquí termina.
-            for (final entity in allSchemaEntities) {
-              if (entity is TableInfo && entity.actualTableName == 'profiles') {
-                continue;
-              }
-              await m.create(entity);
-            }
-            await _createExtras();
-            return;
+    onCreate: (m) async {
+      await m.createAll();
+      await _createExtras();
+    },
+    // Pasos aditivos e idempotentes: una base en cualquier versión previa
+    // aplica en orden todos los pasos que le faltan.
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // La v1 solo tenía `profiles` (con el PIN del admin ya cambiado);
+        // se conserva y se crea TODO lo demás con el esquema actual (ya
+        // incluye min_stock e image_path), así que aquí termina.
+        for (final entity in allSchemaEntities) {
+          if (entity is TableInfo && entity.actualTableName == 'profiles') {
+            continue;
           }
-          if (from < 3) {
-            // v2 → v3: tabla de movimientos de efectivo.
-            await m.createTable(cashMovements);
-          }
-          if (from < 4) {
-            // v3 → v4: punto de reorden por variante (alertas de stock bajo).
-            await _addMinStockIfMissing(m);
-          }
-          if (from < 5) {
-            // v4 → v5: imagen del producto (rediseño visual).
-            await _addImagePathIfMissing(m);
-          }
-          if (from < 6) {
-            // v5 → v6: ledger de puntos de lealtad.
-            await m.createTable(loyaltyTransactions);
-          }
-          if (from < 7) {
-            // v6 → v7: tarjetas de regalo (saldo prepagado) + su ledger.
-            await m.createTable(giftCards);
-            await m.createTable(giftCardTransactions);
-          }
-          if (from < 9) {
-            // v8 → v9: precios por cantidad (mayoreo). La tabla `price_tiers` se
-            // eliminó en v18; para bases que suben desde antes de v9 se recrea con
-            // SQL crudo (ya no hay clase Dart) y el paso v18 más abajo la convierte
-            // al precio único y la borra. Idempotente (IF NOT EXISTS).
-            await customStatement('''
+          await m.create(entity);
+        }
+        await _createExtras();
+        return;
+      }
+      if (from < 3) {
+        // v2 → v3: tabla de movimientos de efectivo.
+        await m.createTable(cashMovements);
+      }
+      if (from < 4) {
+        // v3 → v4: punto de reorden por variante (alertas de stock bajo).
+        await _addMinStockIfMissing(m);
+      }
+      if (from < 5) {
+        // v4 → v5: imagen del producto (rediseño visual).
+        await _addImagePathIfMissing(m);
+      }
+      if (from < 6) {
+        // v5 → v6: ledger de puntos de lealtad.
+        await m.createTable(loyaltyTransactions);
+      }
+      if (from < 7) {
+        // v6 → v7: tarjetas de regalo (saldo prepagado) + su ledger.
+        await m.createTable(giftCards);
+        await m.createTable(giftCardTransactions);
+      }
+      if (from < 9) {
+        // v8 → v9: precios por cantidad (mayoreo). La tabla `price_tiers` se
+        // eliminó en v18; para bases que suben desde antes de v9 se recrea con
+        // SQL crudo (ya no hay clase Dart) y el paso v18 más abajo la convierte
+        // al precio único y la borra. Idempotente (IF NOT EXISTS).
+        await customStatement('''
               CREATE TABLE IF NOT EXISTS price_tiers (
                 id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
                 product_id INTEGER NOT NULL,
@@ -121,84 +122,90 @@ class AppDatabase extends _$AppDatabase {
                 price_cents INTEGER NOT NULL,
                 created_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
               )''');
-          }
-          if (from < 10) {
-            // v9 → v10: gastos del negocio.
-            await _createTableIfMissing('expenses', expenses);
-          }
-          if (from < 11) {
-            // v10 → v11: cotizaciones (carrito guardado, no cobrado).
-            await _createTableIfMissing('quotes', quotes);
-            await _createTableIfMissing('quote_lines', quoteLines);
-          }
-          if (from < 12) {
-            // v11 → v12: proveedores + liga opcional en productos.
-            await _createTableIfMissing('suppliers', suppliers);
-            await _addSupplierIdIfMissing(m);
-          }
-          if (from < 13) {
-            // v12 → v13: galería de fotos por producto. La principal sigue en
-            // products.image_path, así que nada existente se toca.
-            await _createTableIfMissing('product_images', productImages);
-          }
-          if (from < 14) {
-            // v13 → v14: anuncios de la tienda (portada y banners).
-            await _createTableIfMissing('store_banners', storeBanners);
-          }
-          if (from < 15) {
-            // v14 → v15: productos tipo "servicio" (precio a definir en la
-            // cotización, sin inventario). Reemplazado en v16 por la nota de
-            // servicio; la columna se queda (dato histórico), sin usarse.
-            await _addEsServicioIfMissing(m);
-          }
-          if (from < 16) {
-            // v15 → v16: nota de servicio (limpieza de tenis/gorra/bolsa).
-            await _createTableIfMissing('service_notes', serviceNotes);
-          }
-          if (from < 17) {
-            // v16 → v17: la nota de servicio con la forma que pidió el cliente
-            // el 20 ago 2026 — costo del servicio, notas adicionales, WhatsApp
-            // del cliente, talla y cantidad.
-            await _addServiceNoteFieldsIfMissing(m);
-          }
-          if (from < 18) {
-            // v17 → v18: el mayoreo deja de ser escalones por producto y pasa a
-            // UN precio por producto activado por el TOTAL del carrito. Agrega la
-            // columna, convierte los escalones existentes al MENOR precio (el
-            // mejor para el cliente) y elimina la tabla `price_tiers`.
-            await _addWholesalePriceIfMissing(m);
-            await _convertTiersToWholesale();
-            await customStatement('DROP TABLE IF EXISTS price_tiers');
-          }
-          if (from < 19) {
-            // v18 → v19: descuento de oferta por producto (fijo o %).
-            await _addProductDiscountIfMissing(m);
-          }
-          if (from < 20) {
-            // v19 → v20: varias piezas por nota de servicio (lista JSON).
-            await _addServiceItemsJsonIfMissing(m);
-          }
-          if (from < 21) {
-            // v20 → v21: fecha de entrega en la nota de servicio.
-            await _addServiceDeliveryDateIfMissing(m);
-          }
-          await _createExtras();
-        },
-        beforeOpen: (details) async {
-          await customStatement('PRAGMA foreign_keys = ON');
-          // Espera en vez de fallar si el respaldo (VACUUM) toma el lock un
-          // instante: evita "database is locked" al guardar.
-          await customStatement('PRAGMA busy_timeout = 5000');
-        },
-      );
+      }
+      if (from < 10) {
+        // v9 → v10: gastos del negocio.
+        await _createTableIfMissing('expenses', expenses);
+      }
+      if (from < 11) {
+        // v10 → v11: cotizaciones (carrito guardado, no cobrado).
+        await _createTableIfMissing('quotes', quotes);
+        await _createTableIfMissing('quote_lines', quoteLines);
+      }
+      if (from < 12) {
+        // v11 → v12: proveedores + liga opcional en productos.
+        await _createTableIfMissing('suppliers', suppliers);
+        await _addSupplierIdIfMissing(m);
+      }
+      if (from < 13) {
+        // v12 → v13: galería de fotos por producto. La principal sigue en
+        // products.image_path, así que nada existente se toca.
+        await _createTableIfMissing('product_images', productImages);
+      }
+      if (from < 14) {
+        // v13 → v14: anuncios de la tienda (portada y banners).
+        await _createTableIfMissing('store_banners', storeBanners);
+      }
+      if (from < 15) {
+        // v14 → v15: productos tipo "servicio" (precio a definir en la
+        // cotización, sin inventario). Reemplazado en v16 por la nota de
+        // servicio; la columna se queda (dato histórico), sin usarse.
+        await _addEsServicioIfMissing(m);
+      }
+      if (from < 16) {
+        // v15 → v16: nota de servicio (limpieza de tenis/gorra/bolsa).
+        await _createTableIfMissing('service_notes', serviceNotes);
+      }
+      if (from < 17) {
+        // v16 → v17: la nota de servicio con la forma que pidió el cliente
+        // el 20 ago 2026 — costo del servicio, notas adicionales, WhatsApp
+        // del cliente, talla y cantidad.
+        await _addServiceNoteFieldsIfMissing(m);
+      }
+      if (from < 18) {
+        // v17 → v18: el mayoreo deja de ser escalones por producto y pasa a
+        // UN precio por producto activado por el TOTAL del carrito. Agrega la
+        // columna, convierte los escalones existentes al MENOR precio (el
+        // mejor para el cliente) y elimina la tabla `price_tiers`.
+        await _addWholesalePriceIfMissing(m);
+        await _convertTiersToWholesale();
+        await customStatement('DROP TABLE IF EXISTS price_tiers');
+      }
+      if (from < 19) {
+        // v18 → v19: descuento de oferta por producto (fijo o %).
+        await _addProductDiscountIfMissing(m);
+      }
+      if (from < 20) {
+        // v19 → v20: varias piezas por nota de servicio (lista JSON).
+        await _addServiceItemsJsonIfMissing(m);
+      }
+      if (from < 21) {
+        // v20 → v21: fecha de entrega en la nota de servicio.
+        await _addServiceDeliveryDateIfMissing(m);
+      }
+      if (from < 22) {
+        // v21 → v22: anticipos y abonos de las notas de servicio.
+        await _createTableIfMissing(
+          'service_note_payments',
+          serviceNotePayments,
+        );
+      }
+      await _createExtras();
+    },
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+      // Espera en vez de fallar si el respaldo (VACUUM) toma el lock un
+      // instante: evita "database is locked" al guardar.
+      await customStatement('PRAGMA busy_timeout = 5000');
+    },
+  );
 
   /// Agrega `variants.min_stock` solo si aún no existe. Idempotente: una base
   /// v2 fabricada en pruebas puede ya traer la columna, y ALTER TABLE no
   /// soporta IF NOT EXISTS.
   Future<void> _addMinStockIfMissing(Migrator m) async {
     final info = await customSelect("PRAGMA table_info('variants')").get();
-    final hasColumn =
-        info.any((r) => r.read<String>('name') == 'min_stock');
+    final hasColumn = info.any((r) => r.read<String>('name') == 'min_stock');
     if (!hasColumn) {
       await m.addColumn(variants, variants.minStock);
     }
@@ -208,8 +215,7 @@ class AppDatabase extends _$AppDatabase {
   /// mismo motivo que [_addMinStockIfMissing].
   Future<void> _addImagePathIfMissing(Migrator m) async {
     final info = await customSelect("PRAGMA table_info('products')").get();
-    final hasColumn =
-        info.any((r) => r.read<String>('name') == 'image_path');
+    final hasColumn = info.any((r) => r.read<String>('name') == 'image_path');
     if (!hasColumn) {
       await m.addColumn(products, products.imagePath);
     }
@@ -231,8 +237,7 @@ class AppDatabase extends _$AppDatabase {
   /// Agrega `products.es_servicio` solo si aún no existe. Idempotente.
   Future<void> _addEsServicioIfMissing(Migrator m) async {
     final info = await customSelect("PRAGMA table_info('products')").get();
-    final hasColumn =
-        info.any((r) => r.read<String>('name') == 'es_servicio');
+    final hasColumn = info.any((r) => r.read<String>('name') == 'es_servicio');
     if (!hasColumn) {
       await m.addColumn(products, products.esServicio);
     }
@@ -288,8 +293,9 @@ class AppDatabase extends _$AppDatabase {
   /// una base fabricada en pruebas puede ya traer la columna (nace en v18).
   Future<void> _addWholesalePriceIfMissing(Migrator m) async {
     final info = await customSelect("PRAGMA table_info('products')").get();
-    final hasColumn =
-        info.any((r) => r.read<String>('name') == 'wholesale_price_cents');
+    final hasColumn = info.any(
+      (r) => r.read<String>('name') == 'wholesale_price_cents',
+    );
     if (!hasColumn) {
       await m.addColumn(products, products.wholesalePriceCents);
     }
@@ -325,8 +331,7 @@ class AppDatabase extends _$AppDatabase {
   /// Agrega `products.supplier_id` solo si aún no existe. Idempotente.
   Future<void> _addSupplierIdIfMissing(Migrator m) async {
     final info = await customSelect("PRAGMA table_info('products')").get();
-    final hasColumn =
-        info.any((r) => r.read<String>('name') == 'supplier_id');
+    final hasColumn = info.any((r) => r.read<String>('name') == 'supplier_id');
     if (!hasColumn) {
       await m.addColumn(products, products.supplierId);
     }
@@ -347,30 +352,39 @@ class AppDatabase extends _$AppDatabase {
   /// ledger. Idempotente (IF NOT EXISTS) para servir en creación y upgrade.
   Future<void> _createExtras() async {
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_expenses_created '
-        'ON expenses (created_at)');
+      'CREATE INDEX IF NOT EXISTS idx_expenses_created '
+      'ON expenses (created_at)',
+    );
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_quote_lines_quote '
-        'ON quote_lines (quote_id)');
+      'CREATE INDEX IF NOT EXISTS idx_quote_lines_quote '
+      'ON quote_lines (quote_id)',
+    );
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_movements_variant_loc '
-        'ON inventory_movements (variant_id, location_id)');
+      'CREATE INDEX IF NOT EXISTS idx_movements_variant_loc '
+      'ON inventory_movements (variant_id, location_id)',
+    );
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_sale_lines_sale ON sale_lines (sale_id)');
+      'CREATE INDEX IF NOT EXISTS idx_sale_lines_sale ON sale_lines (sale_id)',
+    );
     // Reportes (recomendaciones, inventario muerto, ventas por variante) filtran
     // sale_lines por variant_id: sin este índice hacen escaneo completo y se traban.
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_sale_lines_variant ON sale_lines (variant_id)');
+      'CREATE INDEX IF NOT EXISTS idx_sale_lines_variant ON sale_lines (variant_id)',
+    );
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_payments_sale ON payments (sale_id)');
+      'CREATE INDEX IF NOT EXISTS idx_payments_sale ON payments (sale_id)',
+    );
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_variants_product ON variants (product_id)');
+      'CREATE INDEX IF NOT EXISTS idx_variants_product ON variants (product_id)',
+    );
     // Vitrina/búsqueda con catálogo grande: filtrar por categoría y ordenar por
     // nombre sin escanear toda la tabla.
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_products_category ON products (category_id)');
+      'CREATE INDEX IF NOT EXISTS idx_products_category ON products (category_id)',
+    );
     await customStatement(
-        'CREATE INDEX IF NOT EXISTS idx_products_name ON products (name)');
+      'CREATE INDEX IF NOT EXISTS idx_products_name ON products (name)',
+    );
 
     await customStatement('''
       CREATE VIEW IF NOT EXISTS variant_stock AS
@@ -463,17 +477,17 @@ class AppDatabase extends _$AppDatabase {
   // Folios consecutivos con prefijo de dispositivo (T1-000123)
   // -------------------------------------------------------------------------
   Future<String> devicePrefix() async {
-    final row = await (select(appSettings)
-          ..where((t) => t.key.equals('device_prefix')))
-        .getSingleOrNull();
+    final row = await (select(
+      appSettings,
+    )..where((t) => t.key.equals('device_prefix'))).getSingleOrNull();
     return row?.value ?? 'T1';
   }
 
   Future<String> nextFolio(String prefix) {
     return transaction(() async {
-      final current = await (select(folioSequences)
-            ..where((t) => t.prefix.equals(prefix)))
-          .getSingleOrNull();
+      final current = await (select(
+        folioSequences,
+      )..where((t) => t.prefix.equals(prefix))).getSingleOrNull();
       final next = (current?.lastValue ?? 0) + 1;
       await into(folioSequences).insertOnConflictUpdate(
         FolioSequencesCompanion.insert(prefix: prefix, lastValue: Value(next)),

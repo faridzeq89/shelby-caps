@@ -1419,3 +1419,19 @@ el resto se volvió a capturar. Copias íntegras en `u/<uid>/history/equipo-ante
   Se conservan 3 copias por versión (`versionsToPrune`).
 - Para revisar una cuenta: listar `storage.objects` del bucket `backups` y abrir las
   copias del historial con sqlite (`service_notes`, `sales`).
+
+## Notas de servicio: anticipo, abonos y estado de pago (2026-12-15, en `main`)
+Pedido del cliente: que la nota diga **PENDIENTE DE PAGO / ABONO / PAGADO** y que se
+pueda dejar anticipo. Esquema **v22**: tabla `service_note_payments` (`note_id`,
+`sale_id`, `amount_cents`), migración v21→v22 con `_createTableIfMissing`.
+- Cada anticipo/abono/pago final es una **venta directa** (`sellDirect`): entra al
+  corte el día que se recibe. La fila en `service_note_payments` la liga a su nota.
+- La nota queda **pagada** cuando el pago final llena `service_notes.sale_id`, como
+  antes (así `pendingCount`, Pedidos y Por atender no cambiaron). Un abono que cubre
+  lo que resta también la salda.
+- Regla pura `servicePayment()` (probada en `test/nota_anticipo_test.dart`). Las notas
+  cobradas antes de esto no tienen pagos registrados y salen **PAGADO** sin importe.
+- Flujo: al crear la nota pregunta "¿Deja anticipo?" ("Sin anticipo" sigue al papel);
+  el detalle tiene **Dejar anticipo/Abonar** y **Cobrar lo que resta**. Tras un abono
+  se reimprime la nota con el estado; tras saldar, el ticket de venta como siempre.
+- Pedidos muestra "Resta" en las notas con anticipo.

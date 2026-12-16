@@ -86,8 +86,15 @@ class PedidosHubScreenState extends State<PedidosHubScreen> {
 
     final hoy = DateTime(ahora.year, ahora.month, ahora.day);
     final df = DateFormat('dd/MM');
-    for (final n in await ServiceNoteRepository(_db).all()) {
+    final notasRepo = ServiceNoteRepository(_db);
+    final abonado = await notasRepo.paidByNote();
+    for (final n in await notasRepo.all()) {
       if (n.saleId != null) continue; // ya cobrada: va al historial
+      final pagado = abonado[n.id] ?? 0;
+      // Con anticipo, lo que importa al entregar es lo que falta.
+      final resta = pagado > 0 && n.priceCents != null
+          ? (n.priceCents! - pagado).clamp(0, n.priceCents!)
+          : null;
       final entrega = n.deliveryDate;
       final atrasada = entrega != null && entrega.isBefore(hoy);
       out.add(
@@ -104,8 +111,8 @@ class PedidosHubScreenState extends State<PedidosHubScreen> {
           fecha: n.createdAt,
           accion: 'Cobrar al entregar',
           ref: n.id,
-          importeCents: n.priceCents,
-          importeEtiqueta: 'Total',
+          importeCents: resta ?? n.priceCents,
+          importeEtiqueta: resta != null ? 'Resta' : 'Total',
         ),
       );
     }
@@ -255,9 +262,13 @@ class PedidosHubScreenState extends State<PedidosHubScreen> {
             onSelected: _push,
             itemBuilder: (_) => const [
               PopupMenuItem(
-                  value: PickupRequestsScreen(), child: Text('Recolecciones')),
+                value: PickupRequestsScreen(),
+                child: Text('Recolecciones'),
+              ),
               PopupMenuItem(
-                  value: ServiceNotesScreen(), child: Text('Notas de servicio')),
+                value: ServiceNotesScreen(),
+                child: Text('Notas de servicio'),
+              ),
               PopupMenuItem(value: LayawaysScreen(), child: Text('Apartados')),
               PopupMenuItem(value: QuotesScreen(), child: Text('Cotizaciones')),
             ],

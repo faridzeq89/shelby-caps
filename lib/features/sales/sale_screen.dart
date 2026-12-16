@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,6 +27,7 @@ import '../customers/customers_screen.dart';
 import '../inventory/inventory_home_screen.dart';
 import '../inventory/low_stock_screen.dart';
 import '../scan/scanner_screen.dart';
+import 'discount_input.dart';
 import 'gift_cards_screen.dart';
 import 'layaways_screen.dart';
 import 'returns_screen.dart';
@@ -36,7 +38,7 @@ import 'variant_picker.dart';
 
 class _CartLine {
   _CartLine(this.product, this.variant, this.retailUnitPriceCents, this.qty)
-      : unitPriceCents = retailUnitPriceCents;
+    : unitPriceCents = retailUnitPriceCents;
   final Product product;
   final Variant variant;
 
@@ -66,7 +68,6 @@ class _CartLine {
 
 class SaleScreen extends StatefulWidget {
   const SaleScreen({super.key});
-
 
   @override
   State<SaleScreen> createState() => SaleScreenState();
@@ -118,9 +119,12 @@ class SaleScreenState extends State<SaleScreen> {
 
   int get _total => _lines.fold(0, (s, l) => s + l.net);
   int get _tax => _lines.fold(
-      0, (s, l) => s + taxIncludedBreakdown(l.net, l.product.taxRateBps).taxCents);
+    0,
+    (s, l) => s + taxIncludedBreakdown(l.net, l.product.taxRateBps).taxCents,
+  );
 
-  static const _lineAuthThreshold = 0.15; // descuento por línea que exige gerente
+  static const _lineAuthThreshold =
+      0.15; // descuento por línea que exige gerente
   int get _itemCount => _lines.fold(0, (s, l) => s + l.qty);
 
   /// ¿Hay algo en el carrito? Lo consulta el shell antes de preguntar el tipo
@@ -172,15 +176,18 @@ class SaleScreenState extends State<SaleScreen> {
     _products = [
       for (final p in _allProducts)
         if ((_categoryFilter == null || p.categoryId == _categoryFilter) &&
-            matchesSearch(_query, _searchIndex[p.id] ?? normalizeSearch(p.name)))
+            matchesSearch(
+              _query,
+              _searchIndex[p.id] ?? normalizeSearch(p.name),
+            ))
           p,
     ];
   }
 
   void _setQuery(String value) => setState(() {
-        _query = value;
-        _applyFilter();
-      });
+    _query = value;
+    _applyFilter();
+  });
 
   void _clearQuery() {
     _scanCtrl.clear();
@@ -197,9 +204,9 @@ class SaleScreenState extends State<SaleScreen> {
   }
 
   void _selectCategory(int? id) => setState(() {
-        _categoryFilter = id;
-        _applyFilter();
-      });
+    _categoryFilter = id;
+    _applyFilter();
+  });
 
   Future<void> _refreshLowStock() async {
     final n = await _inventory.lowStockCount();
@@ -207,8 +214,7 @@ class SaleScreenState extends State<SaleScreen> {
   }
 
   Future<void> _openInventory(Widget screen) async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => screen));
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
     _refreshLowStock();
     _loadCatalog();
     _scanFocus.requestFocus();
@@ -221,22 +227,30 @@ class SaleScreenState extends State<SaleScreen> {
     super.dispose();
   }
 
-  void _toast(String msg) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(msg)));
+  void _toast(String msg) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
 
-  void _addVariant(Product product, Variant variant,
-      {int? priceOverrideCents}) {
+  void _addVariant(
+    Product product,
+    Variant variant, {
+    int? priceOverrideCents,
+  }) {
     setState(() {
-      final existing =
-          _lines.where((l) => l.variant.id == variant.id).firstOrNull;
+      final existing = _lines
+          .where((l) => l.variant.id == variant.id)
+          .firstOrNull;
       if (existing != null) {
         existing.qty++;
       } else {
         // El menudeo ya lleva el descuento de oferta del producto (si tiene);
         // un precio dado a mano (servicio) manda y no se descuenta.
-        final retail = priceOverrideCents ??
-            discountedPrice(effectivePrice(product, variant),
-                product.discountKind, product.discountValue);
+        final retail =
+            priceOverrideCents ??
+            discountedPrice(
+              effectivePrice(product, variant),
+              product.discountKind,
+              product.discountValue,
+            );
         _lines.add(_CartLine(product, variant, retail, 1));
       }
       _reprice();
@@ -336,11 +350,13 @@ class SaleScreenState extends State<SaleScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Agregar')),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Agregar'),
+          ),
         ],
       ),
     );
@@ -404,8 +420,9 @@ class SaleScreenState extends State<SaleScreen> {
   /// Abre la lista de cotizaciones; si se elige una para "pasar a venta", la
   /// carga al carrito.
   Future<void> _openQuotes() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const QuotesScreen()));
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const QuotesScreen()));
     // La cotización elegida llega por el handoff, no por el resultado del
     // `push`: así "Pasar a venta" también funciona desde el menú o Inicio.
     await _consumeHandoff();
@@ -502,9 +519,9 @@ class SaleScreenState extends State<SaleScreen> {
 
     // Respaldo en la nube tras la venta (sin bloquear).
     if (mounted) {
-        context.read<CloudBackupService>().backupSoon();
-        context.read<CatalogSyncService>().publishSoon();
-      }
+      context.read<CloudBackupService>().backupSoon();
+      context.read<CatalogSyncService>().publishSoon();
+    }
 
     // La venta YA quedó registrada. La impresión es aparte: si falla, no se
     // pierde la venta.
@@ -526,7 +543,8 @@ class SaleScreenState extends State<SaleScreen> {
       taxCents: result.taxCents,
       totalCents: result.totalCents,
       payments: [
-        for (final p in payment.payments) (_methodLabel(p.method), p.amountCents),
+        for (final p in payment.payments)
+          (_methodLabel(p.method), p.amountCents),
       ],
       changeCents: result.changeCents,
       gift: payment.gift,
@@ -577,7 +595,10 @@ class SaleScreenState extends State<SaleScreen> {
               children: [
                 Expanded(
                   child: StatBlock(
-                      label: 'Total', value: money(r.totalCents), size: 18),
+                    label: 'Total',
+                    value: money(r.totalCents),
+                    size: 18,
+                  ),
                 ),
                 Expanded(
                   child: StatBlock(
@@ -599,14 +620,17 @@ class SaleScreenState extends State<SaleScreen> {
                     if (r.earnedPoints > 0) 'Ganó ${r.earnedPoints} pts',
                   ].join('  ·  '),
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w600),
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             if (!printed)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
-                child: Text('(No se pudo imprimir, pero la venta quedó guardada)'),
+                child: Text(
+                  '(No se pudo imprimir, pero la venta quedó guardada)',
+                ),
               ),
           ],
         ),
@@ -636,8 +660,7 @@ class SaleScreenState extends State<SaleScreen> {
         actions: [
           IconButton(
             onPressed: _pickCustomer,
-            icon: Icon(
-                _customer == null ? Icons.person_add_alt : Icons.person),
+            icon: Icon(_customer == null ? Icons.person_add_alt : Icons.person),
             tooltip: _customer == null
                 ? 'Asignar cliente'
                 : 'Cliente: ${_customer!.name}',
@@ -660,14 +683,17 @@ class SaleScreenState extends State<SaleScreen> {
             onSelected: (v) {
               switch (v) {
                 case 'dev':
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const ReturnsScreen()));
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ReturnsScreen()),
+                  );
                 case 'gift':
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const GiftCardsScreen()));
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const GiftCardsScreen()),
+                  );
                 case 'lay':
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const LayawaysScreen()));
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const LayawaysScreen()),
+                  );
                 case 'quote':
                   _openQuotes();
                 case 'low':
@@ -678,37 +704,49 @@ class SaleScreenState extends State<SaleScreen> {
             },
             itemBuilder: (_) => [
               const PopupMenuItem(
-                  value: 'dev',
-                  child: ListTile(
-                      leading: Icon(Icons.assignment_return_outlined),
-                      title: Text('Devoluciones'))),
+                value: 'dev',
+                child: ListTile(
+                  leading: Icon(Icons.assignment_return_outlined),
+                  title: Text('Devoluciones'),
+                ),
+              ),
               const PopupMenuItem(
-                  value: 'gift',
-                  child: ListTile(
-                      leading: Icon(Icons.card_giftcard),
-                      title: Text('Tarjetas de regalo'))),
+                value: 'gift',
+                child: ListTile(
+                  leading: Icon(Icons.card_giftcard),
+                  title: Text('Tarjetas de regalo'),
+                ),
+              ),
               const PopupMenuItem(
-                  value: 'lay',
-                  child: ListTile(
-                      leading: Icon(Icons.bookmark_border),
-                      title: Text('Apartados'))),
+                value: 'lay',
+                child: ListTile(
+                  leading: Icon(Icons.bookmark_border),
+                  title: Text('Apartados'),
+                ),
+              ),
               const PopupMenuItem(
-                  value: 'quote',
-                  child: ListTile(
-                      leading: Icon(Icons.request_quote_outlined),
-                      title: Text('Cotizaciones'))),
+                value: 'quote',
+                child: ListTile(
+                  leading: Icon(Icons.request_quote_outlined),
+                  title: Text('Cotizaciones'),
+                ),
+              ),
               PopupMenuItem(
-                  value: 'low',
-                  child: ListTile(
-                      leading: const Icon(Icons.notifications_none),
-                      title: Text(_lowStock > 0
-                          ? 'Stock bajo ($_lowStock)'
-                          : 'Stock bajo'))),
+                value: 'low',
+                child: ListTile(
+                  leading: const Icon(Icons.notifications_none),
+                  title: Text(
+                    _lowStock > 0 ? 'Stock bajo ($_lowStock)' : 'Stock bajo',
+                  ),
+                ),
+              ),
               const PopupMenuItem(
-                  value: 'inv',
-                  child: ListTile(
-                      leading: Icon(Icons.inventory_2_outlined),
-                      title: Text('Inventario'))),
+                value: 'inv',
+                child: ListTile(
+                  leading: Icon(Icons.inventory_2_outlined),
+                  title: Text('Inventario'),
+                ),
+              ),
             ],
           ),
         ],
@@ -762,26 +800,28 @@ class SaleScreenState extends State<SaleScreen> {
   /// Venta o Cotización, arriba y a la vista (antes solo se elegía en la
   /// hoja "Nueva venta"). Cambiarlo no toca el carrito.
   Widget _modeSwitch() => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-        child: SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(
-                  value: false,
-                  icon: Icon(Icons.point_of_sale),
-                  label: Text('Venta')),
-              ButtonSegment(
-                  value: true,
-                  icon: Icon(Icons.request_quote_outlined),
-                  label: Text('Cotización')),
-            ],
-            selected: {_quoteMode},
-            showSelectedIcon: false,
-            onSelectionChanged: (v) => setQuoteMode(v.first),
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+    child: SizedBox(
+      width: double.infinity,
+      child: SegmentedButton<bool>(
+        segments: const [
+          ButtonSegment(
+            value: false,
+            icon: Icon(Icons.point_of_sale),
+            label: Text('Venta'),
           ),
-        ),
-      );
+          ButtonSegment(
+            value: true,
+            icon: Icon(Icons.request_quote_outlined),
+            label: Text('Cotización'),
+          ),
+        ],
+        selected: {_quoteMode},
+        showSelectedIcon: false,
+        onSelectionChanged: (v) => setQuoteMode(v.first),
+      ),
+    ),
+  );
 
   Widget _catalogPanel({required bool autofocusScan}) {
     return Column(
@@ -857,8 +897,7 @@ class SaleScreenState extends State<SaleScreen> {
     return FilterChipsRow(
       labels: ['Todo', for (final c in _categories) c.name],
       selectedIndex: selected,
-      onSelected: (i) =>
-          _selectCategory(i == 0 ? null : _categories[i - 1].id),
+      onSelected: (i) => _selectCategory(i == 0 ? null : _categories[i - 1].id),
     );
   }
 
@@ -905,12 +944,12 @@ class SaleScreenState extends State<SaleScreen> {
       child: Row(
         children: [
           Expanded(
-            child: Text('Carrito',
-                style: Theme.of(context).textTheme.titleMedium),
+            child: Text(
+              'Carrito',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           ),
-          StatusPill(
-            _itemCount == 1 ? '1 artículo' : '$_itemCount artículos',
-          ),
+          StatusPill(_itemCount == 1 ? '1 artículo' : '$_itemCount artículos'),
         ],
       ),
     );
@@ -954,16 +993,22 @@ class SaleScreenState extends State<SaleScreen> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(line.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w800)),
+                      child: Text(
+                        line.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                     if (line.wholesaleApplied) ...[
                       const SizedBox(width: 6),
-                      StatusPill('Mayoreo',
-                          icon: Icons.bolt, color: AppColors.accent),
+                      StatusPill(
+                        'Mayoreo',
+                        icon: Icons.bolt,
+                        color: AppColors.accent,
+                      ),
                     ],
                   ],
                 ),
@@ -978,32 +1023,45 @@ class SaleScreenState extends State<SaleScreen> {
                       borderRadius: BorderRadius.circular(6),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Text('${money(line.unitPriceCents)} c/u',
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${money(line.unitPriceCents)} c/u',
                               style: theme.textTheme.bodySmall?.copyWith(
-                                  color: line.priceOverridden
-                                      ? AppColors.accent
-                                      : theme.colorScheme.onSurfaceVariant,
-                                  fontWeight: line.priceOverridden
-                                      ? FontWeight.w800
-                                      : FontWeight.w400)),
-                          const SizedBox(width: 3),
-                          Icon(Icons.edit, size: 13, color: theme.hintColor),
-                        ]),
+                                color: line.priceOverridden
+                                    ? AppColors.accent
+                                    : theme.colorScheme.onSurfaceVariant,
+                                fontWeight: line.priceOverridden
+                                    ? FontWeight.w800
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Icon(Icons.edit, size: 13, color: theme.hintColor),
+                          ],
+                        ),
                       ),
                     ),
                     if (discounted) ...[
                       const SizedBox(width: 6),
-                      Text('−${money(line.lineDiscountCents)}',
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: theme.colorScheme.error)),
+                      Text(
+                        '−${money(line.lineDiscountCents)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
                     ],
                     const Spacer(),
-                    Text(money(discounted ? line.net : line.lineTotal),
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w900)),
+                    Text(
+                      money(discounted ? line.net : line.lineTotal),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
                   ],
                 ),
                 // Precio de mayoreo visible desde el inicio (opaco): solo como
@@ -1026,9 +1084,11 @@ class SaleScreenState extends State<SaleScreen> {
               await _editLineDiscount(line);
               onChanged?.call();
             },
-            icon: Icon(Icons.local_offer_outlined,
-                size: 20,
-                color: discounted ? theme.colorScheme.primary : theme.hintColor),
+            icon: Icon(
+              Icons.local_offer_outlined,
+              size: 20,
+              color: discounted ? theme.colorScheme.primary : theme.hintColor,
+            ),
           ),
           _qtyStepper(line, onChanged),
         ],
@@ -1058,9 +1118,10 @@ class SaleScreenState extends State<SaleScreen> {
             visualDensity: VisualDensity.compact,
             constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
           ),
-          Text('${line.qty}',
-              style:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+          Text(
+            '${line.qty}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+          ),
           IconButton(
             onPressed: () {
               _changeQty(line, 1);
@@ -1101,25 +1162,34 @@ class SaleScreenState extends State<SaleScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(money(_total),
-                            style: const TextStyle(
-                                fontSize: 22, fontWeight: FontWeight.w900)),
+                        Text(
+                          money(_total),
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Flexible(
                               child: Text(
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                              _itemCount == 0
-                                  ? 'Ver carrito'
-                                  : 'Ver carrito ($_itemCount)',
-                              style: TextStyle(
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                                _itemCount == 0
+                                    ? 'Ver carrito'
+                                    : 'Ver carrito ($_itemCount)',
+                                style: TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.inkMuted),
-                            )),
-                            Icon(Icons.expand_less,
-                                size: 18, color: AppColors.inkMuted),
+                                  color: AppColors.inkMuted,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.expand_less,
+                              size: 18,
+                              color: AppColors.inkMuted,
+                            ),
                           ],
                         ),
                       ],
@@ -1178,8 +1248,8 @@ class SaleScreenState extends State<SaleScreen> {
                 Container(
                   decoration: BoxDecoration(
                     border: Border(
-                        top: BorderSide(
-                            color: Theme.of(context).dividerColor)),
+                      top: BorderSide(color: Theme.of(context).dividerColor),
+                    ),
                   ),
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                   child: Column(
@@ -1189,7 +1259,8 @@ class SaleScreenState extends State<SaleScreen> {
                       StatBlock(label: 'Total', value: money(_total), size: 22),
                       const SizedBox(height: 10),
                       _checkoutButtons(
-                          antes: () => Navigator.of(sheetCtx).pop()),
+                        antes: () => Navigator.of(sheetCtx).pop(),
+                      ),
                     ],
                   ),
                 ),
@@ -1219,11 +1290,13 @@ class SaleScreenState extends State<SaleScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Autorizar')),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Autorizar'),
+          ),
         ],
       ),
     );
@@ -1233,9 +1306,10 @@ class SaleScreenState extends State<SaleScreen> {
 
   Future<void> _editLineDiscount(_CartLine line) async {
     final ctrl = TextEditingController(
-        text: line.lineDiscountCents == 0
-            ? ''
-            : (line.lineDiscountCents / 100).toStringAsFixed(2));
+      text: line.lineDiscountCents == 0
+          ? ''
+          : (line.lineDiscountCents / 100).toStringAsFixed(2),
+    );
     final pesos = await showDialog<double>(
       context: context,
       builder: (_) => AlertDialog(
@@ -1245,16 +1319,21 @@ class SaleScreenState extends State<SaleScreen> {
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(
-              prefixText: '\$', labelText: 'Descuento (0 para quitar)'),
+            prefixText: '\$',
+            labelText: 'Descuento (0 para quitar)',
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-              onPressed: () =>
-                  Navigator.of(context).pop(double.tryParse(ctrl.text.trim()) ?? 0),
-              child: const Text('Aplicar')),
+            onPressed: () => Navigator.of(
+              context,
+            ).pop(double.tryParse(ctrl.text.trim()) ?? 0),
+            child: const Text('Aplicar'),
+          ),
         ],
       ),
     );
@@ -1274,7 +1353,8 @@ class SaleScreenState extends State<SaleScreen> {
   /// devuelve el precio de lista/mayoreo.
   Future<void> _editLinePrice(_CartLine line) async {
     final ctrl = TextEditingController(
-        text: (line.unitPriceCents / 100).toStringAsFixed(2));
+      text: (line.unitPriceCents / 100).toStringAsFixed(2),
+    );
     final result = await showDialog<double>(
       context: context,
       builder: (_) => AlertDialog(
@@ -1283,31 +1363,40 @@ class SaleScreenState extends State<SaleScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Precio normal: ${money(line.retailUnitPriceCents)}',
-                style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              'Precio normal: ${money(line.retailUnitPriceCents)}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             const SizedBox(height: 8),
             TextField(
               controller: ctrl,
               autofocus: true,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: const InputDecoration(
-                  prefixText: '\$', labelText: 'Precio por pieza'),
+                prefixText: '\$',
+                labelText: 'Precio por pieza',
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
           if (line.priceOverridden)
             TextButton(
-                onPressed: () => Navigator.of(context).pop(-1.0),
-                child: const Text('Restaurar')),
+              onPressed: () => Navigator.of(context).pop(-1.0),
+              child: const Text('Restaurar'),
+            ),
           FilledButton(
-              onPressed: () => Navigator.of(context)
-                  .pop(double.tryParse(ctrl.text.trim()) ?? 0),
-              child: const Text('Aplicar')),
+            onPressed: () => Navigator.of(
+              context,
+            ).pop(double.tryParse(ctrl.text.trim()) ?? 0),
+            child: const Text('Aplicar'),
+          ),
         ],
       ),
     );
@@ -1350,29 +1439,37 @@ class SaleScreenState extends State<SaleScreen> {
     // descuentos: mandarlos haría mover inventario o cobrar de más.
     String? motivo;
     if (_lines.any((l) => l.product.esServicio)) {
-      motivo = 'Un servicio no se aparta: cóbralo aparte o quítalo del carrito.';
+      motivo =
+          'Un servicio no se aparta: cóbralo aparte o quítalo del carrito.';
     } else if (_lines.any((l) => l.lineDiscountCents > 0)) {
-      motivo = 'El apartado no lleva descuentos por pieza: quítalos para apartar.';
+      motivo =
+          'El apartado no lleva descuentos por pieza: quítalos para apartar.';
     }
     if (motivo != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(motivo)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(motivo)));
       return;
     }
     if (_locationId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Falta la sucursal: no se puede apartar todavía.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Falta la sucursal: no se puede apartar todavía.'),
+        ),
+      );
       return;
     }
-    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => NewLayawayScreen(
-        locationId: _locationId!,
-        initialItems: [
-          for (final l in _lines)
-            LayawayDraftItem(l.product, l.variant, l.unitPriceCents, l.qty),
-        ],
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => NewLayawayScreen(
+          locationId: _locationId!,
+          initialItems: [
+            for (final l in _lines)
+              LayawayDraftItem(l.product, l.variant, l.unitPriceCents, l.qty),
+          ],
+        ),
       ),
-    ));
+    );
     if (saved != true || !mounted) return;
     setState(() {
       _lines.clear();
@@ -1395,28 +1492,31 @@ class SaleScreenState extends State<SaleScreen> {
             f();
           };
     Widget sec(String t, IconData i, VoidCallback f) => Expanded(
-          child: OutlinedButton.icon(
-            onPressed: envolver(f),
-            icon: Icon(i, size: 18),
-            label: FittedBox(fit: BoxFit.scaleDown, child: Text(t)),
-          ),
-        );
+      child: OutlinedButton.icon(
+        onPressed: envolver(f),
+        icon: Icon(i, size: 18),
+        label: FittedBox(fit: BoxFit.scaleDown, child: Text(t)),
+      ),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(children: [
-          _quoteMode
-              ? sec('Cobrar', Icons.point_of_sale, _checkout)
-              : sec('Cotizar', Icons.request_quote_outlined, _saveQuote),
-          const SizedBox(width: 8),
-          sec('Apartar', Icons.bookmark_add_outlined, _apartar),
-        ]),
+        Row(
+          children: [
+            _quoteMode
+                ? sec('Cobrar', Icons.point_of_sale, _checkout)
+                : sec('Cotizar', Icons.request_quote_outlined, _saveQuote),
+            const SizedBox(width: 8),
+            sec('Apartar', Icons.bookmark_add_outlined, _apartar),
+          ],
+        ),
         const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: envolver(_quoteMode ? _saveQuote : _checkout),
           icon: Icon(
-              _quoteMode ? Icons.request_quote_outlined : Icons.point_of_sale),
+            _quoteMode ? Icons.request_quote_outlined : Icons.point_of_sale,
+          ),
           label: Text(_quoteMode ? 'Cotizar' : 'Cobrar'),
         ),
       ],
@@ -1514,8 +1614,9 @@ class _WholesaleLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color =
-        active ? AppColors.success : theme.colorScheme.onSurfaceVariant;
+    final color = active
+        ? AppColors.success
+        : theme.colorScheme.onSurfaceVariant;
     final label = compact ? 'Mayoreo' : 'Precio mayoreo';
     return Opacity(
       opacity: active ? 1 : 0.45,
@@ -1570,8 +1671,11 @@ class _ProductTile extends StatelessWidget {
                 ? Image(
                     // Miniatura en memoria (ResizeImage): no descomprime la
                     // foto completa para pintar un mosaico chico.
-                    image:
-                        ResizeImage(provider, width: 320, allowUpscaling: false),
+                    image: ResizeImage(
+                      provider,
+                      width: 320,
+                      allowUpscaling: false,
+                    ),
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) => _placeholder(theme),
                   )
@@ -1583,17 +1687,23 @@ class _ProductTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(product.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.w800)),
+                Text(
+                  product.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(money(product.basePriceCents),
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.accent)),
+                Text(
+                  money(product.basePriceCents),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.accent,
+                  ),
+                ),
                 if (product.wholesalePriceCents != null) ...[
                   const SizedBox(height: 2),
                   _WholesaleLabel(
@@ -1611,10 +1721,13 @@ class _ProductTile extends StatelessWidget {
   }
 
   Widget _placeholder(ThemeData theme) => Container(
-        color: theme.colorScheme.surfaceContainerHighest,
-        child: Icon(Icons.checkroom,
-            size: 40, color: theme.colorScheme.onSurfaceVariant),
-      );
+    color: theme.colorScheme.surfaceContainerHighest,
+    child: Icon(
+      Icons.checkroom,
+      size: 40,
+      color: theme.colorScheme.onSurfaceVariant,
+    ),
+  );
 }
 
 // ===========================================================================
@@ -1622,12 +1735,12 @@ class _ProductTile extends StatelessWidget {
 // ===========================================================================
 
 String _methodLabel(PaymentMethod m) => switch (m) {
-      PaymentMethod.cash => 'Efectivo',
-      PaymentMethod.card => 'Tarjeta',
-      PaymentMethod.transfer => 'Transferencia',
-      PaymentMethod.creditNote => 'Nota de crédito',
-      PaymentMethod.giftCard => 'Tarjeta de regalo',
-    };
+  PaymentMethod.cash => 'Efectivo',
+  PaymentMethod.card => 'Tarjeta',
+  PaymentMethod.transfer => 'Transferencia',
+  PaymentMethod.creditNote => 'Nota de crédito',
+  PaymentMethod.giftCard => 'Tarjeta de regalo',
+};
 
 class _PaymentResult {
   const _PaymentResult({
@@ -1669,7 +1782,8 @@ class _PaymentSheetState extends State<_PaymentSheet> {
   static const _authThreshold = 0.15;
 
   late final _cash = TextEditingController(
-      text: (widget.grossCents / 100).toStringAsFixed(2));
+    text: (widget.grossCents / 100).toStringAsFixed(2),
+  );
   final _card = TextEditingController(text: '0');
   final _transfer = TextEditingController(text: '0');
   final _discount = TextEditingController(text: '0');
@@ -1720,7 +1834,8 @@ class _PaymentSheetState extends State<_PaymentSheet> {
   /// Puntos máximos canjeables: no más de los que tiene ni de lo que cubre el bruto.
   int get _maxRedeemPoints {
     final coverable =
-        ((widget.grossCents - _rawDiscountCents) / _redeemCentsPerPoint).floor();
+        ((widget.grossCents - _rawDiscountCents) / _redeemCentsPerPoint)
+            .floor();
     final cap = coverable < 0 ? 0 : coverable;
     return _availablePoints < cap ? _availablePoints : cap;
   }
@@ -1741,10 +1856,19 @@ class _PaymentSheetState extends State<_PaymentSheet> {
   int _cents(TextEditingController c) =>
       ((double.tryParse(c.text.trim()) ?? 0) * 100).round();
 
-  int get _rawDiscountCents => _cents(_discount).clamp(0, widget.grossCents);
+  /// El descuento se escribe en pesos o en % del total; se guarda en pesos.
+  bool _discountPercent = false;
+
+  int get _rawDiscountCents => discountCentsFromInput(
+    _discount.text,
+    percent: _discountPercent,
+    grossCents: widget.grossCents,
+  );
   int get _discountCents => _rawDiscountCents;
-  int get _net =>
-      (widget.grossCents - _discountCents - _redeemValue).clamp(0, widget.grossCents);
+  int get _net => (widget.grossCents - _discountCents - _redeemValue).clamp(
+    0,
+    widget.grossCents,
+  );
   int get _nonCash => _cents(_card) + _cents(_transfer) + _giftCardCents;
 
   /// Pide un código de tarjeta de regalo y aplica su saldo a lo que falta pagar.
@@ -1761,11 +1885,13 @@ class _PaymentSheetState extends State<_PaymentSheet> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.of(context).pop(ctrl.text.trim()),
-              child: const Text('Aplicar')),
+            onPressed: () => Navigator.of(context).pop(ctrl.text.trim()),
+            child: const Text('Aplicar'),
+          ),
         ],
       ),
     );
@@ -1773,8 +1899,9 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     final found = await widget.giftCards.findByCode(code);
     if (!mounted) return;
     if (found == null || found.balanceCents <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Tarjeta no encontrada o sin saldo')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tarjeta no encontrada o sin saldo')),
+      );
       return;
     }
     // Aplica lo que falta cubrir sin efectivo, hasta el saldo de la tarjeta.
@@ -1796,6 +1923,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     });
     _syncCash();
   }
+
   int get _entered => _cents(_cash) + _nonCash;
   int get _change => _entered - _net;
   bool get _needsAuth =>
@@ -1828,11 +1956,13 @@ class _PaymentSheetState extends State<_PaymentSheet> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancelar')),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Autorizar')),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Autorizar'),
+          ),
         ],
       ),
     );
@@ -1850,8 +1980,11 @@ class _PaymentSheetState extends State<_PaymentSheet> {
         final ok = await _authorize();
         if (!ok) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content: Text('PIN de gerente inválido o cancelado')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('PIN de gerente inválido o cancelado'),
+              ),
+            );
           }
           return;
         }
@@ -1864,26 +1997,95 @@ class _PaymentSheetState extends State<_PaymentSheet> {
       if (_cents(_transfer) > 0)
         PaymentInput(PaymentMethod.transfer, _cents(_transfer)),
       if (_giftCardCents > 0 && _giftCardId != null)
-        PaymentInput(PaymentMethod.giftCard, _giftCardCents,
-            giftCardId: _giftCardId),
+        PaymentInput(
+          PaymentMethod.giftCard,
+          _giftCardCents,
+          giftCardId: _giftCardId,
+        ),
     ];
     if (!mounted) return;
-    Navigator.of(context).pop(_PaymentResult(
-      payments: payments,
-      discountCents: _discountCents,
-      discountReason: _reason.text.trim().isEmpty ? null : _reason.text.trim(),
-      gift: _gift,
-      redeemPoints: _redeemPoints,
-      customer: _customer,
-    ));
+    Navigator.of(context).pop(
+      _PaymentResult(
+        payments: payments,
+        discountCents: _discountCents,
+        discountReason: _reason.text.trim().isEmpty
+            ? null
+            : _reason.text.trim(),
+        gift: _gift,
+        redeemPoints: _redeemPoints,
+        customer: _customer,
+      ),
+    );
   }
 
   Widget _amountField(String label, TextEditingController c) => TextField(
-        controller: c,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(labelText: label, prefixText: '\$'),
-        onChanged: (_) => setState(() {}),
-      );
+    controller: c,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    decoration: InputDecoration(labelText: label, prefixText: '\$'),
+    onChanged: (_) => setState(() {}),
+  );
+
+  /// Descuento con selector $ / %. Debajo dice a cuánto equivale lo escrito.
+  Widget _discountField(ThemeData theme) {
+    final error = discountInputError(
+      _discount.text,
+      percent: _discountPercent,
+      grossCents: widget.grossCents,
+    );
+    final d = _rawDiscountCents;
+    String? hint;
+    if (error == null && d > 0) {
+      hint = _discountPercent
+          ? '= −${money(d)}'
+          : '${(d * 100 / widget.grossCents).toStringAsFixed(1)}% del total';
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: SegmentedButton<bool>(
+            key: const Key('discount-mode'),
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            segments: const [
+              ButtonSegment(value: false, label: Text('\$')),
+              ButtonSegment(value: true, label: Text('%')),
+            ],
+            selected: {_discountPercent},
+            onSelectionChanged: (s) {
+              _discountPercent = s.first;
+              _discount.text = '';
+              _authorized = false;
+              _syncCash();
+            },
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: TextField(
+            key: const Key('discount-field'),
+            controller: _discount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Descuento',
+              prefixText: _discountPercent ? null : '\$',
+              suffixText: _discountPercent ? '%' : null,
+              errorText: error,
+              helperText: hint,
+            ),
+            onChanged: (_) {
+              _authorized = false;
+              _syncCash();
+            },
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1908,9 +2110,9 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Row(
                   children: [
-                    Icon(_customer == null
-                        ? Icons.person_add_alt
-                        : Icons.person),
+                    Icon(
+                      _customer == null ? Icons.person_add_alt : Icons.person,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -1918,8 +2120,10 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                         style: theme.textTheme.titleMedium,
                       ),
                     ),
-                    Text(_customer == null ? 'Elegir' : 'Cambiar',
-                        style: TextStyle(color: theme.colorScheme.primary)),
+                    Text(
+                      _customer == null ? 'Elegir' : 'Cambiar',
+                      style: TextStyle(color: theme.colorScheme.primary),
+                    ),
                   ],
                 ),
               ),
@@ -1931,24 +2135,27 @@ class _PaymentSheetState extends State<_PaymentSheet> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                    'Bruto ${money(widget.grossCents)}'
-                    '${_discountCents > 0 ? '  ·  descuento ${money(_discountCents)}' : ''}'
-                    '${_redeemValue > 0 ? '  ·  puntos −${money(_redeemValue)}' : ''}'
-                    '${_needsAuth ? '  (requiere gerente)' : ''}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant)),
+                  'Bruto ${money(widget.grossCents)}'
+                  '${_discountCents > 0 ? '  ·  descuento ${money(_discountCents)}' : ''}'
+                  '${_redeemValue > 0 ? '  ·  puntos −${money(_redeemValue)}' : ''}'
+                  '${_needsAuth ? '  (requiere gerente)' : ''}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(child: _amountField('Descuento', _discount)),
+                Expanded(flex: 3, child: _discountField(theme)),
                 const SizedBox(width: 8),
                 Expanded(
                   flex: 2,
                   child: TextField(
                     controller: _reason,
-                    decoration:
-                        const InputDecoration(labelText: 'Motivo (opcional)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Motivo (opcional)',
+                    ),
                   ),
                 ),
               ],
@@ -1967,11 +2174,13 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                   ),
                   if (_redeemPoints > 0)
                     TextButton(
-                        onPressed: () => _setRedeem(0),
-                        child: const Text('Quitar')),
+                      onPressed: () => _setRedeem(0),
+                      child: const Text('Quitar'),
+                    ),
                   FilledButton.tonal(
-                    onPressed:
-                        _maxRedeemPoints == 0 ? null : () => _setRedeem(_maxRedeemPoints),
+                    onPressed: _maxRedeemPoints == 0
+                        ? null
+                        : () => _setRedeem(_maxRedeemPoints),
                     child: const Text('Canjear máx'),
                   ),
                 ],
@@ -1991,11 +2200,13 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                            'Tarjeta ${_giftCardCode ?? ''}: −${money(_giftCardCents)}'),
+                          'Tarjeta ${_giftCardCode ?? ''}: −${money(_giftCardCents)}',
+                        ),
                       ),
                       TextButton(
-                          onPressed: _removeGiftCard,
-                          child: const Text('Quitar')),
+                        onPressed: _removeGiftCard,
+                        child: const Text('Quitar'),
+                      ),
                     ],
                   )
                 : OutlinedButton.icon(
@@ -2104,8 +2315,10 @@ class _QuoteOptionsSheetState extends State<_QuoteOptionsSheet> {
           if (widget.customer != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('Cliente: ${widget.customer!.name}',
-                  style: theme.textTheme.bodySmall),
+              child: Text(
+                'Cliente: ${widget.customer!.name}',
+                style: theme.textTheme.bodySmall,
+              ),
             ),
           const SizedBox(height: 12),
           Text('Vigencia', style: theme.textTheme.labelLarge),
@@ -2128,10 +2341,12 @@ class _QuoteOptionsSheetState extends State<_QuoteOptionsSheet> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: () => Navigator.of(context).pop(_QuoteOptions(
-              _validDays,
-              _notes.text.trim().isEmpty ? null : _notes.text.trim(),
-            )),
+            onPressed: () => Navigator.of(context).pop(
+              _QuoteOptions(
+                _validDays,
+                _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+              ),
+            ),
             icon: const Icon(Icons.save_outlined),
             label: const Text('Guardar cotización'),
           ),
